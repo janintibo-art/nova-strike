@@ -338,6 +338,95 @@ def make_leviathan():
     export("boss_leviathan")
 
 
+# ---------------------------------------------------------------- kamikaze
+def make_kamikaze():
+    reset()
+    hull = material("coque_kami", (0.6, 0.3, 0.05), 0.8, 0.3)
+    dark = material("sombre", (0.06, 0.05, 0.05), 0.8, 0.4)
+    hot = material("charge", (1.0, 0.2, 0.05), 0.0, 0.3, (1.0, 0.25, 0.02), 14.0)
+    body = cone("dard", (0, 0.4, 0), 0.55, 0.0, 2.6, hull, rot=(-math.pi / 2, 0, 0), verts=4, smooth=False)
+    body.rotation_euler[1] = math.pi / 4
+    sphere("charge", (0, -0.7, 0), 0.5, hot)
+    for k in range(4):
+        a = k * math.pi / 2 + math.pi / 4
+        fin = cube("aileron%d" % k, (math.cos(a) * 0.6, -0.9, math.sin(a) * 0.6), (0.35, 0.4, 0.04), dark)
+        fin.rotation_euler = (0, -a, 0)
+    cone("pointe", (0, 1.9, 0), 0.12, 0.0, 0.5, hot, rot=(-math.pi / 2, 0, 0), verts=6)
+    export("enemy_kamikaze")
+
+
+# ---------------------------------------------------------------- poseur de mines et mine
+def make_minelayer():
+    reset()
+    hull = material("coque_mineur", (0.2, 0.32, 0.22), 0.85, 0.35)
+    dark = material("sombre", (0.05, 0.06, 0.05), 0.8, 0.45)
+    glow = material("soute", (0.4, 1.0, 0.2), 0.0, 0.4, (0.4, 1.0, 0.15), 9.0)
+    body = cyl("coque", (0, 0, 0), 1.6, 0.7, hull, verts=6, smooth=False)
+    bevel(body, 0.08)
+    cyl("dome", (0, 0, 0.45), 0.9, 0.3, dark, verts=6, smooth=False)
+    sphere("hublot", (0, 0.2, 0.62), 0.3, glow, scale=(1, 1, 0.5))
+    for k in range(6):
+        a = k * math.pi / 3
+        cyl("soute%d" % k, (math.cos(a) * 1.4, math.sin(a) * 1.4, -0.38), 0.28, 0.12, glow, verts=8)
+        cube("patte%d" % k, (math.cos(a) * 1.85, math.sin(a) * 1.85, 0), (0.3, 0.12, 0.12), dark).rotation_euler = (0, 0, a)
+    export("enemy_minelayer")
+
+    reset()
+    shell = material("mine", (0.15, 0.15, 0.17), 0.9, 0.3)
+    light = material("mine_feu", (1.0, 0.1, 0.05), 0.0, 0.3, (1.0, 0.1, 0.05), 12.0)
+    sphere("boule", (0, 0, 0), 0.6, shell, seg=16, rings=8)
+    dirs = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]
+    for i, d in enumerate(dirs):
+        loc = tuple(c * 0.75 for c in d)
+        rot = {0: (0, math.pi / 2, 0), 1: (0, -math.pi / 2, 0), 2: (-math.pi / 2, 0, 0), 3: (math.pi / 2, 0, 0), 4: (0, 0, 0), 5: (math.pi, 0, 0)}[i]
+        cone("pic%d" % i, loc, 0.16, 0.0, 0.6, shell, rot=rot, verts=6, smooth=False)
+        sphere("feu%d" % i, tuple(c * 0.56 for c in d), 0.1, light)
+    export("enemy_mine")
+
+
+# ---------------------------------------------------------------- tourelle blindée
+def make_turret():
+    reset()
+    hull = material("coque_tour", (0.55, 0.52, 0.5), 0.7, 0.3)
+    dark = material("sombre", (0.05, 0.05, 0.06), 0.8, 0.45)
+    glow = material("lueur_tour", (0.3, 0.7, 1.0), 0.0, 0.4, (0.3, 0.6, 1.0), 9.0)
+    base = cube("socle", (0, 0, 0), (1.6, 1.6, 0.45), hull)
+    bevel(base, 0.15)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            cube("blindage%d%d" % (sx, sy), (1.5 * sx, 1.5 * sy, 0.1), (0.4, 0.4, 0.55), dark)
+    sphere("dome", (0, 0, 0.55), 1.0, hull, scale=(1, 1, 0.7))
+    for sx in (-0.35, 0.35):
+        cyl("canon%.1f" % sx, (sx, 1.3, 0.75), 0.16, 2.2, dark, rot=(math.pi / 2, 0, 0), verts=10)
+        sphere("bouche%.1f" % sx, (sx, 2.4, 0.75), 0.14, glow)
+    sphere("capteur", (0, 0.75, 1.05), 0.22, glow)
+    export("enemy_turret")
+
+
+# ---------------------------------------------------------------- mini-boss : Gardien
+def make_guardian():
+    reset()
+    hull = material("coque_gard", (0.55, 0.58, 0.72), 0.6, 0.3)
+    dark = material("sombre", (0.05, 0.05, 0.07), 0.8, 0.45)
+    eye = material("oeil_gard", (1.0, 0.2, 0.6), 0.0, 0.3, (1.0, 0.15, 0.55), 14.0)
+    glow = material("feux_gard", (0.3, 0.8, 1.0), 0.0, 0.4, (0.3, 0.75, 1.0), 9.0)
+    core = sphere("coque", (0, 0, 0), 2.2, hull, scale=(1.0, 1.3, 0.7))
+    cyl("collier", (0, 0, 0), 2.3, 0.5, dark, verts=24)
+    sphere("oeil", (0, 2.3, 0.2), 0.75, eye)
+    cyl("paupiere", (0, 2.0, 0.2), 0.95, 0.5, dark, rot=(math.pi / 2, 0, 0), verts=16)
+    for side in (-1, 1):
+        arm = cube("bras%d" % side, (3.2 * side, 0, 0), (1.4, 0.4, 0.3), dark)
+        pod = sphere("nacelle%d" % side, (4.8 * side, 0.3, 0), 1.0, hull, scale=(1, 1.8, 0.9))
+        cyl("canon%d" % side, (4.8 * side, 2.2, 0), 0.25, 1.6, dark, rot=(math.pi / 2, 0, 0), verts=10)
+        sphere("bouche%d" % side, (4.8 * side, 3.0, 0), 0.22, eye)
+        cyl("reac%d" % side, (4.8 * side, -1.75, 0), 0.5, 0.2, glow, rot=(math.pi / 2, 0, 0))
+        for k in range(3):
+            sphere("feu%d_%d" % (side, k), ((2.4 + k * 0.6) * side, 0, 0.32), 0.1, glow)
+    for k in range(3):
+        cone("crete%d" % k, (0, 0.8 - k * 0.9, 1.4), 0.35, 0.0, 1.0, hull, verts=4, smooth=False)
+    export("enemy_guardian")
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     make_player()
@@ -348,3 +437,7 @@ if __name__ == "__main__":
     make_mothership()
     make_station()
     make_leviathan()
+    make_kamikaze()
+    make_minelayer()
+    make_turret()
+    make_guardian()

@@ -6,9 +6,11 @@ extends Node3D
 const BEAM_SHADER := preload("res://shaders/beam.gdshader")
 const SPAWN_Z := -230.0
 const MAX_WEAPON := 5
-const SUPER_GAIN := {"drone": 4.0, "interceptor": 7.0, "cruiser": 30.0, "asteroid": 3.0, "boss": 0.0}
+const SUPER_GAIN := {"drone": 4.0, "interceptor": 7.0, "cruiser": 30.0, "asteroid": 3.0, "boss": 0.0,
+	"kamikaze": 5.0, "minelayer": 10.0, "mine": 1.0, "turret": 12.0, "miniboss": 25.0}
 ## Crédits lâchés : [nombre de cristaux, valeur de chacun].
-const CREDIT_DROP := {"drone": [1, 10], "interceptor": [2, 15], "cruiser": [6, 20], "asteroid": [1, 5], "boss": [20, 50]}
+const CREDIT_DROP := {"drone": [1, 10], "interceptor": [2, 15], "cruiser": [6, 20], "asteroid": [1, 5], "boss": [20, 50],
+	"kamikaze": [1, 15], "minelayer": [3, 15], "mine": [0, 0], "turret": [3, 20], "miniboss": [10, 40]}
 ## Articles de la boutique : id, nom, description, prix de base, maximum.
 const SHOP := [
 	{"id": "arme", "name": "ARME +1", "desc": "Monte d'un niveau de tir (5 au maximum).", "price": 600},
@@ -86,6 +88,7 @@ var _capture_idx := 0
 var _capture_super_at := -1.0
 var _capture_warp_at := -1.0
 var _capture_shop_at := -1.0
+var _capture_nofire := false
 
 
 func _ready() -> void:
@@ -188,6 +191,8 @@ func _parse_args() -> void:
 			_capture_super_at = float(arg.substr(11))
 		elif arg.begins_with("--warp-at="):
 			_capture_warp_at = float(arg.substr(10))
+		elif arg == "--nofire":
+			_capture_nofire = true
 		elif arg.begins_with("--shop-at="):
 			_capture_shop_at = float(arg.substr(10))
 	if capture_dir != "" and capture_times.is_empty():
@@ -373,23 +378,34 @@ func _next_wave() -> void:
 		1:
 			for i in 8:
 				_queue(t + i * 0.35, "drone", Vector2(lerpf(-8, 8, i / 7.0), 2.0 - abs(i - 3.5) * 0.8), 0, i * 0.4)
+			if sec >= 1:
+				for i in 3:
+					_queue(t + 4.0 + i * 0.8, "kamikaze", _rand_xy(), 0, randf() * 6.0)
 		2:
 			for i in 10:
 				var side := -6.0 if i % 2 == 0 else 6.0
 				_queue(t + i * 0.45, "drone", Vector2(side, randf_range(-2, 3)), 1, 0.0)
 			for i in 3:
 				_queue(t + 1.0 + i * 1.3, "asteroid", _rand_xy(), 3, randf() * 6.0)
+			for i in 4:
+				_queue(t + 3.0 + i * 1.1, "kamikaze", _rand_xy(), 0, randf() * 6.0)
 		3:
-			for i in 5:
-				_queue(t + i * 1.1, "interceptor", _rand_xy(), 2, randf() * 6.0)
+			# Milieu de secteur : le Gardien, escorté.
+			_queue(t + 0.5, "miniboss", Vector2(0, 3.0), 2, 0.0)
 			for i in 6:
-				_queue(t + 0.5 + i * 0.7, "drone", _rand_xy(), 0, randf() * 6.0)
+				_queue(t + 2.0 + i * 0.7, "drone", _rand_xy(), 0, randf() * 6.0)
+			for i in 2:
+				_queue(t + 8.0 + i * 3.0, "interceptor", _rand_xy(), 2, randf() * 6.0)
 		4:
 			for i in 14:
 				_queue(t + i * 0.55, "asteroid", _rand_xy(), 3, randf() * 6.0)
 			for i in 2:
 				_queue(t + 3.0 + i * 2.0, "interceptor", _rand_xy(), 2, randf() * 6.0)
+			for i in 2:
+				_queue(t + 1.0 + i * 4.0, "minelayer", Vector2(-5.0 + i * 10.0, 3.5), 3, i * 3.0)
 		5:
+			for i in 2:
+				_queue(t + 1.5 + i * 0.5, "turret", Vector2(-6.0 + i * 12.0, -2.0), 3, i * 3.0)
 			_queue(t, "cruiser", Vector2(0, 2.5), 3, 0.0)
 			for i in 6:
 				_queue(t + 2.0 + i * 0.6, "drone", _rand_xy(), 0, randf() * 6.0)
@@ -397,6 +413,8 @@ func _next_wave() -> void:
 				_queue(t + 5.0 + i * 1.5, "interceptor", _rand_xy(), 2, randf() * 6.0)
 		0:
 			_queue(t + 1.0, "boss", Vector2(0, 4.5), 3, 0.0)
+	# Les apparitions sont ajoutées dans le désordre : on les remet dans l'ordre du temps.
+	_spawn_queue.sort_custom(func(x, y): return x[0] < y[0])
 	audio.music("boss" if kind == 0 else "combat")
 	if kind == 0:
 		audio.play_ui("boss_alarm", -3.0)
@@ -404,6 +422,8 @@ func _next_wave() -> void:
 		audio.play_ui("wave_start", -8.0)
 	var title := "VAGUE %d" % wave
 	var sub := ("ALERTE : %s !" % Enemy.BOSSES[sec % 3]["name"]) if kind == 0 else ""
+	if kind == 3:
+		sub = "ALERTE : LE GARDIEN APPROCHE"
 	if t > 4.0:
 		return
 	hud.message(title, sub, 2.2)
@@ -456,7 +476,7 @@ func _spawn_enemy(kind: String, pos: Vector3, pattern: int, phase: float) -> voi
 	e.fire_requested.connect(_on_enemy_fire)
 	actors.add_child(e)
 	enemies.append(e)
-	if kind == "boss":
+	if kind == "boss" or kind == "miniboss":
 		boss = e
 		hud.boss_bar.visible = true
 
@@ -535,6 +555,25 @@ func _on_enemy_fire(e: Enemy, kind: String) -> void:
 			for a in [-0.08, 0.0, 0.08]:
 				var dir := (target - e.global_position).normalized().rotated(Vector3.UP, a)
 				_enemy_orb(e.global_position + Vector3(0, 0, 3), dir * 30.0, Color(1.0, 0.55, 0.15))
+		"turret":
+			# Rafale de 3 tirs rapides visés.
+			for k in 3:
+				get_tree().create_timer(0.12 * k).timeout.connect(func():
+					if is_instance_valid(e) and enemies.has(e) and state == "play":
+						var from := e.global_position + Vector3(0, 0.5, 2.0)
+						_enemy_orb(from, (player.global_position - from).normalized() * 42.0, Color(0.4, 0.7, 1.0), 0.35))
+		"minelayer":
+			_spawn_enemy("mine", e.position + Vector3(0, -1.0, 2.0), 0, randf() * 6.0)
+			audio.play_at("missile", e.global_position, -10.0, 0.6)
+			return
+		"mine":
+			# La mine éclate en couronne dans le plan du joueur.
+			for i in 10:
+				var ang := TAU * i / 10.0 + randf() * 0.3
+				_enemy_orb(e.global_position, Vector3(cos(ang), sin(ang), 0.05) * 13.0, Color(1.0, 0.3, 0.15), 0.4)
+			_kill_enemy(e, false)
+		"miniboss":
+			_guardian_fire(e, target)
 		"boss":
 			if e.variant == 1:
 				_station_fire(e, target)
@@ -549,7 +588,22 @@ func _on_enemy_fire(e: Enemy, kind: String) -> void:
 				for k in 3:
 					var dir := (target - e.global_position).normalized().rotated(Vector3.UP, (k - 1) * 0.06)
 					_enemy_orb(e.global_position + Vector3(0, -1, 6), dir * 38.0, Color(1.0, 0.6, 0.1), 0.5)
-	audio.play_at("boss_shot" if kind == "boss" else "enemy_shot", e.global_position, -2.0 if kind == "boss" else -6.0, 1.0, 0.05)
+	var heavy := kind == "boss" or kind == "miniboss"
+	audio.play_at("boss_shot" if heavy else "enemy_shot", e.global_position, -2.0 if heavy else -6.0, 1.0, 0.05)
+
+
+## Gardien (mini-boss) : alterne un éventail magenta et des rafales des deux nacelles.
+func _guardian_fire(e: Enemy, target: Vector3) -> void:
+	if int(e.age / 3.0) % 2 == 0:
+		for k in 5:
+			var dir := (target - e.global_position).normalized().rotated(Vector3.UP, (k - 2) * 0.09)
+			_enemy_orb(e.global_position + Vector3(0, -0.5, 4), dir * 30.0, Color(1.0, 0.25, 0.7), 0.5)
+	else:
+		for side in [-1.0, 1.0]:
+			var from := e.global_position + Vector3(9.0 * side, 0, 5.0)
+			var dir := (target - from).normalized()
+			for k in 2:
+				_enemy_orb(from + dir * k * 2.2, dir * 40.0, Color(0.4, 0.8, 1.0), 0.4)
 
 
 ## Station anneau : spirale qui tourne, et de temps en temps une salve visée.
@@ -627,7 +681,7 @@ func _update_beam(delta: float) -> void:
 		if e.position.z > player.position.z:
 			continue
 		if Vector2(e.position.x, e.position.y).distance_to(pxy) < 3.0 + e.radius * 0.8:
-			if e.hit(160.0 * delta if e.kind == "boss" else 200.0 * delta):
+			if e.hit(160.0 * delta if e.kind in ["boss", "miniboss"] else 200.0 * delta):
 				_kill_enemy(e)
 			elif randf() < 0.3:
 				Fx.sparks(actors, e.global_position + Vector3(randf_range(-1, 1), randf_range(-1, 1), 1.0), Color(1, 2.5, 4))
@@ -691,7 +745,7 @@ func _collisions() -> void:
 	for e in enemies.duplicate():
 		if e.global_position.distance_to(pr) < e.radius + 0.8:
 			_damage_player(40.0)
-			if e.kind != "boss":
+			if e.kind != "boss" and e.kind != "miniboss":
 				_kill_enemy(e, false)
 		elif e.position.z > 25.0:
 			enemies.erase(e)
@@ -731,10 +785,10 @@ func _kill_enemy(e: Enemy, give_points: bool = true) -> void:
 	if not enemies.has(e):
 		return
 	enemies.erase(e)
-	var big := e.kind in ["cruiser", "boss"]
+	var big := e.kind in ["cruiser", "boss", "miniboss"]
 	Fx.explosion(actors, e.global_position, e.radius * (0.8 if big else 0.7))
 	if big:
-		for i in (10 if e.kind == "boss" else 4):
+		for i in (10 if e.kind == "boss" else (6 if e.kind == "miniboss" else 4)):
 			var off := Vector3(randf_range(-1, 1), randf_range(-0.5, 0.5), randf_range(-1, 1)) * e.radius
 			get_tree().create_timer(0.12 * i).timeout.connect(func(): Fx.explosion(actors, e.global_position + off, 1.4))
 		audio.play_at("explosion_big", e.global_position, 4.0)
@@ -768,7 +822,8 @@ func _kill_enemy(e: Enemy, give_points: bool = true) -> void:
 	if e == boss:
 		boss = null
 		hud.boss_bar.visible = false
-		hud.message("%s DÉTRUIT" % Enemy.BOSSES[e.variant]["name"], "+%d" % e.points, 3.0)
+		var bname: String = "GARDIEN" if e.kind == "miniboss" else Enemy.BOSSES[e.variant]["name"]
+		hud.message("%s DÉTRUIT" % bname, "+%d" % e.points, 3.0)
 	if big:
 		get_tree().create_timer(1.3).timeout.connect(e.queue_free)
 		e.visible = false
@@ -927,7 +982,7 @@ func _process(delta: float) -> void:
 
 	if capture_dir != "":
 		_autopilot(delta)
-		fire = true
+		fire = not _capture_nofire
 	elif _touch_active:
 		player.move_to(_touch_target, delta)
 	else:

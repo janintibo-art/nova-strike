@@ -35,6 +35,8 @@ sont sur la page **Releases → « dernier »** :
   qui pulvérise tout devant le vaisseau et efface les tirs ennemis.
 - **Ennemis** : drones, intercepteurs qui plongent sur le joueur, astéroïdes,
   croiseurs, et un vaisseau amiral toutes les 6 vagues. La difficulté augmente à chaque cycle.
+- **Nouveaux ennemis** : kamikazes qui foncent sur le vaisseau, poseurs de mines (les mines
+  éclatent en couronne), tourelles blindées à rafales, et le **Gardien**, mini-boss à la vague 3 de chaque secteur.
 - **Secteurs** : Nébuleuse d'Orion, Ceinture de Kepler, Géante rouge, chacun avec son boss.
 - **Crédits et boutique** : les ennemis lâchent des cristaux dorés qui filent vers le vaisseau.
   Après chaque boss, la boutique propose arme +1, cadence de tir, options latérales,
@@ -79,6 +81,7 @@ Le jeu sait se piloter seul et prendre des captures :
 ```
 godot --fixed-fps 30 -- --capture=captures --shots=4,8 --prefix=jeu --wave=1 --super-at=7
 # boutique : --wave=6 --shop-at=1.5
+# sans tirer (pour bien voir les ennemis) : --nofire
 ```
 
 `--wave=6` démarre directement au vaisseau amiral.

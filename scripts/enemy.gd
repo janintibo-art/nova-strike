@@ -8,6 +8,11 @@ const MODELS := {
 	"cruiser": preload("res://assets/models/enemy_cruiser.glb"),
 	"boss": preload("res://assets/models/enemy_mothership.glb"),
 	"asteroid": preload("res://assets/models/asteroid.glb"),
+	"kamikaze": preload("res://assets/models/enemy_kamikaze.glb"),
+	"minelayer": preload("res://assets/models/enemy_minelayer.glb"),
+	"mine": preload("res://assets/models/enemy_mine.glb"),
+	"turret": preload("res://assets/models/enemy_turret.glb"),
+	"miniboss": preload("res://assets/models/enemy_guardian.glb"),
 }
 
 ## Un boss différent par secteur : modèle, échelle, inclinaison, pv, rayon, nom.
@@ -24,6 +29,11 @@ const STATS := {
 	"cruiser": [60.0, 4.5, 1500, 16.0, 1.3, 0.9],
 	"asteroid": [6.0, 1.8, 150, 20.0, 1.8, 0.0],
 	"boss": [1600.0, 11.0, 20000, 12.0, 1.5, 0.55],
+	"kamikaze": [3.0, 1.4, 200, 30.0, 1.3, 0.0],
+	"minelayer": [14.0, 3.0, 400, 18.0, 1.6, 2.2],
+	"mine": [3.0, 1.4, 50, 15.0, 1.3, 0.0],
+	"turret": [24.0, 3.0, 500, 16.0, 1.6, 1.4],
+	"miniboss": [600.0, 9.0, 5000, 14.0, 1.9, 0.8],
 }
 
 signal fire_requested(enemy: Enemy, kind: String)
@@ -50,6 +60,9 @@ var _model: Node3D
 var _spin := Vector3.ZERO
 var _meshes: Array[MeshInstance3D] = []
 var variant := 0
+var dashing := false
+var dash_vel := Vector3.ZERO
+var detonated := false
 
 
 func setup(p_kind: String, start: Vector3, p_pattern: int, p_phase: float, difficulty: float, p_variant: int = 0) -> void:
@@ -77,14 +90,21 @@ func setup(p_kind: String, start: Vector3, p_pattern: int, p_phase: float, diffi
 	add_child(pivot)
 	var tilt := Node3D.new()
 	pivot.add_child(tilt)
-	if kind == "boss" or kind == "cruiser":
+	if kind in ["boss", "cruiser", "miniboss", "turret", "minelayer"]:
 		# Les gros vaisseaux s'inclinent pour montrer leur pont au joueur.
-		tilt.rotation.x = deg_to_rad(BOSSES[variant]["tilt"] if kind == "boss" else -35.0)
+		var tilt_deg := -35.0
+		if kind == "boss":
+			tilt_deg = BOSSES[variant]["tilt"]
+		elif kind == "turret":
+			tilt_deg = -25.0
+		elif kind == "minelayer":
+			tilt_deg = 50.0
+		tilt.rotation.x = deg_to_rad(tilt_deg)
 	var scene: PackedScene = BOSSES[variant]["model"] if kind == "boss" else MODELS[kind]
 	_model = scene.instantiate()
 	_model.scale = Vector3.ONE * s[4]
 	tilt.add_child(_model)
-	if kind != "asteroid":
+	if kind != "asteroid" and kind != "mine":
 		# Les modèles regardent vers -Z : on les retourne face au joueur.
 		pivot.rotation.y = PI
 	_collect_meshes(_model)
@@ -99,6 +119,30 @@ func setup(p_kind: String, start: Vector3, p_pattern: int, p_phase: float, diffi
 			hold_z = randf_range(-38.0, -28.0)
 			hold_time = randf_range(5.0, 8.0)
 			amp = Vector2(4.0, 2.0)
+		"kamikaze":
+			# Se met en place, clignote, puis fonce sur le joueur.
+			holds = true
+			hold_z = randf_range(-58.0, -44.0)
+			hold_time = randf_range(1.6, 2.4)
+			amp = Vector2(1.5, 1.0)
+		"minelayer":
+			holds = true
+			hold_z = -62.0
+			hold_time = 11.0
+			amp = Vector2(7.0, 1.5)
+		"turret":
+			holds = true
+			hold_z = randf_range(-42.0, -34.0)
+			hold_time = 12.0
+			amp = Vector2(1.5, 0.6)
+		"miniboss":
+			holds = true
+			hold_z = -42.0
+			hold_time = 9999.0
+			amp = Vector2(6.0, 2.0)
+		"mine":
+			_spin = Vector3(1.3, 0.9, 0.5)
+			amp = Vector2(0.4, 0.4)
 		"asteroid":
 			_spin = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1))
 			_model.scale *= randf_range(0.8, 1.3)
@@ -117,6 +161,8 @@ func _collect_meshes(n: Node) -> void:
 
 func _process(delta: float) -> void:
 	age += delta
+	if kind == "kamikaze" and _kamikaze(delta):
+		return
 	var t := age + phase
 	var off := Vector2.ZERO
 	match pattern:
@@ -138,7 +184,20 @@ func _process(delta: float) -> void:
 			base = base.lerp(Vector2(player_ref.position.x, player_ref.position.y), delta * 0.8)
 	position = Vector3(base.x + off.x, base.y + off.y, z)
 
-	if kind == "asteroid":
+	if kind == "mine":
+		_model.rotation += _spin * delta * 2.0
+		if position.z > -16.0:
+			# Clignote de plus en plus vite avant d'exploser.
+			_set_flash(int(age * (6.0 + (position.z + 16.0))) % 2 == 0)
+		if position.z >= 0.0 and not detonated:
+			detonated = true
+			fire_requested.emit(self, "mine")
+	elif kind == "minelayer":
+		_model.rotation.y += delta * 1.2
+	elif kind == "turret":
+		if player_ref != null:
+			_model.rotation.y = lerp_angle(_model.rotation.y, clampf((player_ref.position.x - position.x) * -0.06, -0.6, 0.6), delta * 4.0)
+	elif kind == "asteroid":
 		_model.rotation += _spin * delta
 	elif kind == "drone":
 		_model.rotation.z += delta * 3.0
@@ -185,3 +244,23 @@ static func _flash_mat() -> StandardMaterial3D:
 		_flash_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_flash_material.albedo_color = Color(0.45, 0.3, 0.2, 1.0)
 	return _flash_material
+
+
+## Kamikaze : après la mise en place, fonce en ligne droite là où était le joueur.
+func _kamikaze(delta: float) -> bool:
+	if not dashing and age > hold_time and position.z >= hold_z - 1.0:
+		dashing = true
+		var target := player_ref.position if player_ref != null else Vector3.ZERO
+		dash_vel = (target - position).normalized() * speed * 2.4
+		_set_flash(false)
+	if not dashing:
+		if age > hold_time - 0.7 and position.z >= hold_z - 1.0:
+			_set_flash(int(age * 14.0) % 2 == 0)
+		return false
+	position += dash_vel * delta
+	_model.rotation.z += delta * 10.0
+	if flash > 0.0:
+		flash -= delta
+		if flash <= 0.0:
+			_set_flash(false)
+	return true
