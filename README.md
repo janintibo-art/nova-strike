@@ -64,6 +64,9 @@ sont sur la page **Releases → « dernier »** :
   croiseurs, et un vaisseau amiral toutes les 6 vagues. La difficulté augmente à chaque cycle.
 - **Nouveaux ennemis** : kamikazes qui foncent sur le vaisseau, poseurs de mines (les mines
   éclatent en couronne), tourelles blindées à rafales, et le **Gardien**, mini-boss à la vague 3 de chaque secteur.
+- **Tranchée** (vague 4 de chaque secteur) : 24 secondes en rase-mottes entre deux murs géants.
+  Ponts à passer dessus ou dessous, portes à traverser par l'ouverture (cadre lumineux), piliers,
+  canons sur les murs. Un choc coûte 35 % de bouclier ; le tonneau passe à travers.
 - **Secteurs** : Nébuleuse d'Orion, Ceinture de Kepler, Géante rouge, chacun avec son boss.
 - **Crédits et boutique** : les ennemis lâchent des cristaux dorés qui filent vers le vaisseau.
   Après chaque boss, la boutique propose arme +1, cadence de tir, options latérales,

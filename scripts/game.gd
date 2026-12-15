@@ -94,6 +94,7 @@ var _debris_timer := 1.0
 var _capture_roll_at := -1.0
 var _capture_worm_at := -1.0
 var _worm: Wormhole
+var _trench: Trench
 var _worm_sector := 0
 var _worm_rumble := 0.0
 
@@ -515,6 +516,7 @@ func _start_game() -> void:
 	for e in enemies:
 		e.queue_free()
 	enemies.clear()
+	_clear_trench()
 	boss = null
 	hud.boss_bar.visible = false
 	env.apply_sector(_sector_of(wave + 1))
@@ -533,6 +535,7 @@ func _game_over() -> void:
 	beam_time = 0.0
 	_beam_sound.stop()
 	_touch_active = false
+	_clear_trench()
 	if capture_dir == "":
 		menus.add_score(score, shown_sector, maxi(wave, 1))
 	hud.boss_bar.visible = false
@@ -617,12 +620,12 @@ func _next_wave() -> void:
 			for i in 2:
 				_queue(t + 8.0 + i * 3.0, "interceptor", _rand_xy(), 2, randf() * 6.0)
 		4:
-			for i in 14:
-				_queue(t + i * 0.55, "asteroid", _rand_xy(), 3, randf() * 6.0)
+			# Course dans la tranchée : obstacles, canons muraux, quelques drones.
+			_start_trench(sec)
+			for i in 10:
+				_queue(t + 3.0 + i * 1.9, "drone", _rand_xy(), 0, randf() * 6.0)
 			for i in 2:
-				_queue(t + 3.0 + i * 2.0, "interceptor", _rand_xy(), 2, randf() * 6.0)
-			for i in 2:
-				_queue(t + 1.0 + i * 4.0, "minelayer", Vector2(-5.0 + i * 10.0, 3.5), 3, i * 3.0)
+				_queue(t + 6.0 + i * 7.0, "minelayer", Vector2(-5.0 + i * 10.0, 3.5), 3, i * 3.0)
 		5:
 			for i in 2:
 				_queue(t + 1.5 + i * 0.5, "turret", Vector2(-6.0 + i * 12.0, -2.0), 3, i * 3.0)
@@ -644,6 +647,9 @@ func _next_wave() -> void:
 	var sub := ("ALERTE : %s !" % Enemy.BOSSES[sec % 3]["name"]) if kind == 0 else ""
 	if kind == 3:
 		sub = "ALERTE : LE GARDIEN APPROCHE"
+	if kind == 4:
+		title = "TRANCHÉE !"
+		sub = "Passe dessus, dessous, ou par les ouvertures"
 	if t > 4.0:
 		return
 	hud.message(title, sub, 2.2)
@@ -677,6 +683,11 @@ func _update_waves(delta: float) -> void:
 	while not _spawn_queue.is_empty() and _spawn_queue[0][0] <= _wave_clock:
 		var s: Array = _spawn_queue.pop_front()
 		_spawn_enemy(s[1], Vector3(s[2].x, s[2].y, SPAWN_Z), s[3], s[4])
+	if _trench != null:
+		if not _trench.finished:
+			return
+		_trench.queue_free()
+		_trench = null
 	if _spawn_queue.is_empty() and enemies.is_empty():
 		_idle += delta
 	else:
@@ -1223,6 +1234,8 @@ func _process(delta: float) -> void:
 	_update_options(delta)
 	_update_beam(delta)
 	_collisions()
+	if _trench != null and _trench.check_hit(player.position, player.radius):
+		_crash()
 	var ready := super_charge >= 100.0
 	if ready and not _super_was_ready:
 		audio.play_ui("super_ready", -4.0)
@@ -1266,6 +1279,8 @@ func _autopilot(delta: float) -> void:
 	var goal := Vector2(sin(_capture_clock * 0.8) * 5.0, -1.5 + sin(_capture_clock * 1.3) * 1.5)
 	if target != null:
 		goal = goal.lerp(Vector2(target.position.x, target.position.y), 0.7)
+	if _trench != null:
+		goal = _trench.safe_point()
 	player.move_to(goal, delta)
 	if _capture_warp_at >= 0.0 and _capture_clock >= _capture_warp_at:
 		_capture_warp_at = -1.0
@@ -1642,3 +1657,43 @@ func _end_wormhole() -> void:
 		wave = _worm_sector * 6
 	_next_wave()
 	hud.message("SECTEUR %d" % shown_sector, info["name"], 3.5)
+
+
+# ------------------------------------------------------------------ tranchée
+func _start_trench(sec: int) -> void:
+	_clear_trench()
+	_trench = Trench.new()
+	actors.add_child(_trench)
+	_trench.start(sec, 24.0)
+	_trench.cannon_fire.connect(_on_trench_cannon)
+	audio.play_ui("boss_alarm", -8.0, 1.3)
+
+
+func _clear_trench() -> void:
+	if _trench != null:
+		_trench.queue_free()
+		_trench = null
+
+
+## Canon mural : tir visé depuis le mur de la tranchée.
+func _on_trench_cannon(from: Vector3) -> void:
+	if state != "play" or _trench == null:
+		return
+	from.y += _trench.position.y
+	var dir := (player.global_position - from).normalized()
+	_enemy_orb(from, dir * 38.0, Color(1.0, 0.35, 0.2), 0.45)
+	Fx.sparks(actors, from, Color(3, 1.2, 0.5))
+	audio.play_at("enemy_shot", from, -4.0, 0.8, 0.05)
+
+
+## Le vaisseau percute un obstacle de la tranchée.
+func _crash() -> void:
+	if player.invulnerable > 0.0 or capture_dir != "":
+		return
+	Fx.explosion(actors, player.global_position + Vector3(0, 0, -1.5), 1.2, Color(3, 1.5, 0.6))
+	audio.play_at("explosion", player.global_position, 0.0)
+	_shake = maxf(_shake, 0.9)
+	rumble(1.0, 0.4)
+	_damage_player(35.0)
+	if state == "play" and player.invulnerable <= 0.0:
+		player.invulnerable = 1.0
