@@ -6,7 +6,7 @@ const MODELS := {
 	"drone": preload("res://assets/models/enemy_drone.glb"),
 	"interceptor": preload("res://assets/models/enemy_interceptor.glb"),
 	"cruiser": preload("res://assets/models/enemy_cruiser.glb"),
-	"boss": preload("res://assets/models/enemy_cruiser.glb"),
+	"boss": preload("res://assets/models/enemy_mothership.glb"),
 	"asteroid": preload("res://assets/models/asteroid.glb"),
 }
 
@@ -16,7 +16,7 @@ const STATS := {
 	"interceptor": [5.0, 1.4, 250, 34.0, 1.0, 1.6],
 	"cruiser": [60.0, 4.5, 1500, 16.0, 1.3, 0.9],
 	"asteroid": [6.0, 1.8, 150, 20.0, 1.8, 0.0],
-	"boss": [1600.0, 12.0, 20000, 12.0, 4.0, 0.55],
+	"boss": [1600.0, 11.0, 20000, 12.0, 1.5, 0.55],
 }
 
 signal fire_requested(enemy: Enemy, kind: String)
@@ -61,9 +61,14 @@ func setup(p_kind: String, start: Vector3, p_pattern: int, p_phase: float, diffi
 
 	var pivot := Node3D.new()
 	add_child(pivot)
+	var tilt := Node3D.new()
+	pivot.add_child(tilt)
+	if kind == "boss" or kind == "cruiser":
+		# Les gros vaisseaux s'inclinent pour montrer leur pont au joueur.
+		tilt.rotation.x = deg_to_rad(-55.0 if kind == "boss" else -35.0)
 	_model = MODELS[kind].instantiate()
 	_model.scale = Vector3.ONE * s[4]
-	pivot.add_child(_model)
+	tilt.add_child(_model)
 	if kind != "asteroid":
 		# Les modèles regardent vers -Z : on les retourne face au joueur.
 		pivot.rotation.y = PI

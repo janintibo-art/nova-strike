@@ -10,6 +10,7 @@ permissions:
 
 env:
   GODOT_VERSION: "4.8"
+  OPENXR_VENDORS_VERSION: "5.2.1"
 
 jobs:
   build:
@@ -99,3 +100,85 @@ jobs:
           gh release create dernier build/NovaStrike_Windows.zip build/android/NovaStrike.apk \
             --title "Nova Strike - dernière version (build ${{ github.run_number }})" \
             --notes "Compilé automatiquement depuis le commit ${{ github.sha }}. PC : dézipper puis lancer NovaStrike.exe (ou NovaStrike_VR.bat avec un casque branché). Téléphone : installer NovaStrike.apk."
+
+  # Version VR autonome pour Meta Quest. Elle tourne après la compilation
+  # principale et ne la bloque jamais : si elle échoue, le .exe et l'APK
+  # téléphone restent publiés.
+  quest:
+    needs: build
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache de Godot
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot-bin
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}
+
+      - name: Installer Godot et les modèles d'export
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot-bin ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          cd /tmp
+          wget -q https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          unzip -q Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot-bin/godot
+          wget -q https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          unzip -q Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          mv templates/* ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
+          rm -rf templates *.tpz *.zip
+
+      - name: Réglages Android de l'éditeur
+        run: |
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-${GODOT_VERSION}.tres <<CONF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "${ANDROID_SDK_ROOT}"
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          export/android/debug_keystore = "${GITHUB_WORKSPACE}/tools/android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          CONF
+          sed -i 's/^ *//' ~/.config/godot/editor_settings-${GODOT_VERSION}.tres
+
+      - name: Ajouter le plugin OpenXR pour Quest
+        run: |
+          wget -q https://github.com/GodotVR/godot_openxr_vendors/releases/download/${OPENXR_VENDORS_VERSION}-stable/godotopenxrvendorsaddon.zip
+          unzip -q godotopenxrvendorsaddon.zip
+          mkdir -p addons
+          mv asset/addons/godotopenxrvendors addons/
+          rm -rf asset godotopenxrvendorsaddon.zip
+
+      - name: Importer les ressources
+        run: |
+          ~/godot-bin/godot --headless --import
+          ~/godot-bin/godot --headless --import
+
+      - name: Exporter Quest (.apk VR)
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ github.workspace }}/tools/android/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          mkdir -p build/quest
+          ~/godot-bin/godot --headless --install-android-build-template --export-debug "Quest" build/quest/NovaStrike_Quest.apk
+          test -s build/quest/NovaStrike_Quest.apk
+
+      - name: Ajouter l'APK Quest à la page "dernier"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload dernier build/quest/NovaStrike_Quest.apk --clobber

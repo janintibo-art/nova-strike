@@ -13,6 +13,8 @@ sont sur la page **Releases → « dernier »** :
 - `NovaStrike_Windows.zip` : dézipper, puis lancer `NovaStrike.exe`
   (ou `NovaStrike_VR.bat` avec un casque branché : SteamVR, Quest Link ou Air Link).
 - `NovaStrike.apk` : à installer sur un téléphone Android (autoriser les sources inconnues).
+- `NovaStrike_Quest.apk` : version VR autonome pour Meta Quest, à installer avec
+  SideQuest ou `adb install` (mode développeur du casque activé).
 
 ## Commandes
 
@@ -44,6 +46,7 @@ scripts/enemy.gd          ennemis et leurs motifs de vol
 shaders/                  ciel étoilé, planètes, atmosphères, anneaux, rayon
 assets/models/*.glb       modèles générés par tools/blender/make_models.py
 assets/sfx/*.wav          bruitages générés par tools/make_sfx.py
+assets/music/*.wav        musiques générées par tools/make_music.py
 .github/workflows/        compilation automatique (.exe + .apk)
 ```
 
@@ -63,4 +66,5 @@ godot --fixed-fps 30 -- --capture=captures --shots=4,8 --prefix=jeu --wave=1 --s
 
 L'APK est signé avec la clé de débogage `tools/android/debug.keystore`
 (clé publique de test, pas un secret), pour que chaque nouvelle version
-s'installe par-dessus l'ancienne. La version Quest (VR autonome) viendra plus tard.
+s'installe par-dessus l'ancienne. La version Quest est compilée à part avec le plugin
+GodotOpenXRVendors, ajouté seulement pendant la compilation.

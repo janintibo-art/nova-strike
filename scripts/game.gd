@@ -38,6 +38,11 @@ var _shake := 0.0
 var _sounds: Array[AudioStreamPlayer] = []
 var _sound_idx := 0
 var _beam_sound: AudioStreamPlayer
+var _music: AudioStreamPlayer
+var _music_track := ""
+var _ring_timer := 0.0
+var best_score := 0
+var _new_record := false
 var _touch_active := false
 var _touch_target := Vector2.ZERO
 var _is_touch := false
@@ -235,6 +240,37 @@ func _make_audio() -> void:
 	_beam_sound = AudioStreamPlayer.new()
 	_beam_sound.stream = Res.sound("beam")
 	add_child(_beam_sound)
+	_music = AudioStreamPlayer.new()
+	_music.volume_db = -9.0
+	add_child(_music)
+	best_score = _load_best()
+
+
+## Lance une boucle musicale (combat ou boss), sans la relancer si elle joue déjà.
+func play_music(track: String) -> void:
+	if _music_track == track and _music.playing:
+		return
+	_music_track = track
+	var stream: AudioStream = load("res://assets/music/%s.wav" % track)
+	if stream is AudioStreamWAV:
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_begin = 0
+		stream.loop_end = int(stream.get_length() * stream.mix_rate)
+	_music.stream = stream
+	_music.play()
+
+
+func _load_best() -> int:
+	var cfg := ConfigFile.new()
+	if cfg.load("user://record.cfg") == OK:
+		return int(cfg.get_value("jeu", "record", 0))
+	return 0
+
+
+func _save_best() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("jeu", "record", best_score)
+	cfg.save("user://record.cfg")
 
 
 func sfx(name: String, volume_db: float = -6.0, pitch: float = 1.0) -> void:
@@ -251,7 +287,9 @@ func _show_title() -> void:
 	state = "title"
 	player.position = Vector3(0, -1.0, 0)
 	var how := "Toucher l'écran pour commencer" if _is_touch else "Espace / Entrée / bouton A pour commencer"
-	hud.message("NOVA STRIKE", how + "\n\nDéplacement : flèches ou ZQSD   Tir : Espace   Super tir : B", 99999.0)
+	var rec := ("RECORD : %d\n\n" % best_score) if best_score > 0 else ""
+	hud.message("NOVA STRIKE", rec + how + "\n\nDéplacement : flèches ou ZQSD   Tir : Espace   Super tir : B", 99999.0)
+	play_music("combat")
 
 
 func _start_game() -> void:
@@ -265,6 +303,9 @@ func _start_game() -> void:
 	for e in enemies:
 		e.queue_free()
 	enemies.clear()
+	boss = null
+	hud.boss_bar.visible = false
+	_new_record = false
 	player.visible = true
 	player.position = Vector3(0, -1.0, 0)
 	player.invulnerable = 0.0 if capture_dir != "" else 2.0
@@ -279,7 +320,11 @@ func _game_over() -> void:
 	beam_time = 0.0
 	_beam_sound.stop()
 	var how := "Toucher l'écran pour rejouer" if _is_touch else "Espace / bouton A pour rejouer"
-	hud.message("GAME OVER", "Score : %d\n%s" % [score, how], 99999.0)
+	var rec := "NOUVEAU RECORD !" if _new_record else "Record : %d" % best_score
+	if _new_record:
+		_save_best()
+	hud.message("GAME OVER", "Score : %d\n%s\n\n%s" % [score, rec, how], 99999.0)
+	play_music("combat")
 	wave = 0
 
 
@@ -319,6 +364,7 @@ func _next_wave() -> void:
 				_queue(t + 5.0 + i * 1.5, "interceptor", _rand_xy(), 2, randf() * 6.0)
 		0:
 			_queue(t + 1.0, "boss", Vector2(0, 4.5), 3, 0.0)
+	play_music("boss" if kind == 0 else "combat")
 	var title := "VAGUE %d" % wave
 	var sub := "ALERTE : VAISSEAU AMIRAL !" if kind == 0 else ""
 	hud.message(title, sub, 2.2)
@@ -467,6 +513,10 @@ func _update_beam(delta: float) -> void:
 	var grow := clampf((3.2 - beam_time) * 6.0, 0.0, 1.0) * clampf(beam_time * 3.0, 0.0, 1.0)
 	beam.scale = Vector3(grow * (1.0 + sin(Time.get_ticks_msec() * 0.04) * 0.08), grow * (1.0 + sin(Time.get_ticks_msec() * 0.04) * 0.08), 1.0)
 	_shake = maxf(_shake, 0.25)
+	_ring_timer -= delta
+	if _ring_timer <= 0.0 and beam_time > 0.3:
+		_ring_timer = 0.09
+		_beam_ring()
 	var pxy := Vector2(player.position.x, player.position.y)
 	for e in enemies.duplicate():
 		if e.position.z > player.position.z:
@@ -483,6 +533,34 @@ func _update_beam(delta: float) -> void:
 	if beam_time <= 0.0:
 		beam.visible = false
 		_beam_sound.stop()
+
+
+## Anneau d'énergie qui file le long du rayon en s'élargissant.
+func _beam_ring() -> void:
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 2.4
+	tm.outer_radius = 2.6
+	tm.rings = 32
+	tm.ring_segments = 8
+	ring.mesh = tm
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.albedo_color = Color(0.45, 0.9, 1.8, 1.0)
+	ring.material_override = mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.rotation.x = PI / 2.0
+	ring.position = player.position + Vector3(0, 0, -12.0)
+	ring.scale = Vector3.ONE * 0.7
+	actors.add_child(ring)
+	var tw := ring.create_tween().set_parallel(true)
+	tw.tween_property(ring, "position:z", ring.position.z - 110.0, 0.9)
+	tw.tween_property(ring, "scale", Vector3.ONE * 2.4, 0.9)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.9).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(ring.queue_free)
+	Fx.sparks(actors, player.position + Vector3(randf_range(-2, 2), randf_range(-2, 2), -6.0), Color(1.5, 3.0, 4.5))
 
 
 # ------------------------------------------------------------------ collisions
@@ -722,6 +800,9 @@ func _process(delta: float) -> void:
 
 	_update_beam(delta)
 	_collisions()
+	if score > best_score and capture_dir == "":
+		best_score = score
+		_new_record = true
 	_update_hud()
 	_update_capture(delta)
 

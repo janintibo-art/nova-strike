@@ -229,6 +229,51 @@ def make_asteroid():
     export("asteroid")
 
 
+# ---------------------------------------------------------------- vaisseau amiral (boss)
+def make_mothership():
+    reset()
+    hull = material("coque_mere", (0.3, 0.27, 0.36), 0.85, 0.3)
+    plate = material("blindage", (0.5, 0.47, 0.55), 0.8, 0.35)
+    dark = material("sombre", (0.05, 0.05, 0.07), 0.8, 0.45)
+    core = material("noyau", (1.0, 0.15, 0.1), 0.0, 0.3, (1.0, 0.12, 0.06), 14.0)
+    glow = material("lueur_mere", (1.0, 0.5, 0.1), 0.0, 0.4, (1.0, 0.45, 0.08), 9.0)
+    # Coque principale en forme de marteau.
+    body = cube("coque", (0, 0, 0), (2.2, 4.5, 0.9), hull)
+    bevel(body, 0.25)
+    head = cube("tete", (0, 4.2, 0), (6.5, 1.4, 0.8), plate)
+    bevel(head, 0.2)
+    for side in (-1, 1):
+        # Pinces avant.
+        claw = cone("pince%d" % side, (5.6 * side, 6.6, 0), 0.9, 0.1, 3.2, plate, rot=(-math.pi / 2, 0, 0), verts=6, smooth=False)
+        claw.rotation_euler[2] = -0.25 * side
+        # Ailes arrière et réacteurs.
+        wing = wedge("aile%d" % side, [(2.0, 1.5), (7.5, -2.5), (7.0, -4.5), (2.0, -3.5)], 0.5, hull)
+        if side < 0:
+            wing.scale = (-1, 1, 1)
+        for k in range(3):
+            x = (2.8 + k * 1.6) * side
+            cyl("tuyere%d_%d" % (side, k), (x, -4.0 - k * 0.3, 0), 0.55, 1.4, dark, rot=(math.pi / 2, 0, 0))
+            cyl("feu%d_%d" % (side, k), (x, -4.75 - k * 0.3, 0), 0.42, 0.08, glow, rot=(math.pi / 2, 0, 0))
+        # Tourelles sur la tête.
+        for k in range(3):
+            x = (1.6 + k * 1.8) * side
+            cyl("tourelle%d_%d" % (side, k), (x, 4.3, 0.95), 0.45, 0.35, dark)
+            cyl("canon%d_%d" % (side, k), (x, 5.1, 1.05), 0.1, 1.4, dark, rot=(math.pi / 2, 0, 0), verts=8)
+            sphere("oeil%d_%d" % (side, k), (x, 4.3, 1.2), 0.18, core)
+        # Épines dorsales.
+        for k in range(4):
+            sp = cone("epine%d_%d" % (side, k), (0.9 * side, 2.0 - k * 1.6, 1.3), 0.3, 0.0, 1.6, plate, verts=4, smooth=False)
+            sp.rotation_euler = (0.0, 0.35 * side, 0.0)
+    # Noyau rouge exposé, le point faible.
+    sphere("noyau", (0, 0.5, 1.0), 1.1, core, scale=(1, 1.3, 0.7))
+    cyl("anneau_noyau", (0, 0.5, 0.9), 1.5, 0.3, dark, verts=32)
+    for k in range(10):
+        cube("hublot%d" % k, (0, 3.0 - k * 0.7, -0.95), (1.6, 0.06, 0.02), glow)
+    cube("pont", (0, -2.3, 1.2), (1.0, 1.4, 0.5), plate)
+    cube("tour", (0, -2.8, 1.9), (0.4, 0.5, 0.5), hull)
+    export("enemy_mothership")
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     make_player()
@@ -236,3 +281,4 @@ if __name__ == "__main__":
     make_interceptor()
     make_cruiser()
     make_asteroid()
+    make_mothership()
