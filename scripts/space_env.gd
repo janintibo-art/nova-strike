@@ -9,6 +9,13 @@ const PLANET_SHADER := preload("res://shaders/planet.gdshader")
 const ATMO_SHADER := preload("res://shaders/atmosphere.gdshader")
 const RING_SHADER := preload("res://shaders/ring.gdshader")
 const ASTEROID_SCENE := preload("res://assets/models/asteroid.glb")
+const ABYSS_SHADER := preload("res://shaders/abyss.gdshader")
+## Couleurs de l'abîme par secteur : fond, nuages, lueur (couche haute puis couche basse).
+const ABYSS := [
+	[Color(0.06, 0.02, 0.14), Color(0.55, 0.38, 0.8), Color(1.0, 0.55, 0.9), Color(0.02, 0.05, 0.2), Color(0.2, 0.3, 0.9), Color(0.4, 0.8, 1.0)],
+	[Color(0.02, 0.1, 0.12), Color(0.45, 0.75, 0.75), Color(1.0, 0.9, 0.5), Color(0.02, 0.08, 0.06), Color(0.1, 0.45, 0.35), Color(0.6, 1.0, 0.7)],
+	[Color(0.12, 0.02, 0.01), Color(0.75, 0.3, 0.12), Color(1.0, 0.7, 0.2), Color(0.2, 0.02, 0.0), Color(0.9, 0.2, 0.02), Color(1.0, 0.85, 0.3)],
+]
 
 ## Les trois secteurs. Couleurs du ciel, soleil, lumière d'ambiance, planètes, poussière.
 const SECTORS := [
@@ -176,6 +183,7 @@ func apply_sector(index: int) -> void:
 	_sun.look_at_from_position(Vector3.ZERO, -sun_dir, Vector3.UP)
 	_fill.light_color = s["fill"]
 	_dust_mat.albedo_color = s["dust"]
+	_color_abyss()
 
 	for p in planets:
 		p.queue_free()
@@ -330,6 +338,55 @@ func _make_dust() -> void:
 
 ## Effet de saut hyperespace : la poussière file beaucoup plus vite et s'étire.
 var warp_amount := 0.0
+var _abyss: Array[MeshInstance3D] = []
+var _abyss_mats: Array[ShaderMaterial] = []
+var _abyss_offset := 0.0
+
+
+## L'abîme sous le vaisseau (mode VR Extrême) : deux couches de nuages à 150 m et 650 m.
+func set_abyss(on: bool) -> void:
+	if on and _abyss.is_empty():
+		for k in 2:
+			var m := MeshInstance3D.new()
+			var pm := PlaneMesh.new()
+			pm.size = Vector2(9000, 9000)
+			m.mesh = pm
+			var mat := ShaderMaterial.new()
+			mat.shader = ABYSS_SHADER
+			mat.render_priority = -2 + k * -1
+			mat.set_shader_parameter("scale", 0.0045 if k == 0 else 0.0016)
+			mat.set_shader_parameter("holes", 0.5 if k == 0 else 0.0)
+			mat.set_shader_parameter("glow", 0.35 if k == 0 else 1.1)
+			mat.set_shader_parameter("fade_dist", 3000.0 if k == 0 else 4200.0)
+			m.material_override = mat
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			m.position = Vector3(0, -150.0 if k == 0 else -650.0, -1500.0)
+			add_child(m)
+			_abyss.append(m)
+			_abyss_mats.append(mat)
+		_color_abyss()
+	for m in _abyss:
+		m.visible = on
+
+
+## Fait défiler l'abîme ; pendant le saut hyperespace il file dix fois plus vite.
+func _scroll_abyss(delta: float) -> void:
+	if _abyss.is_empty() or not _abyss[0].visible:
+		return
+	_abyss_offset = fmod(_abyss_offset + delta * 160.0 * (1.0 + warp_amount * 9.0), 1000000.0)
+	for mat in _abyss_mats:
+		mat.set_shader_parameter("offset", _abyss_offset)
+
+
+func _color_abyss() -> void:
+	if _abyss_mats.is_empty():
+		return
+	var c: Array = ABYSS[sector]
+	for k in 2:
+		_abyss_mats[k].set_shader_parameter("col_deep", c[k * 3])
+		_abyss_mats[k].set_shader_parameter("col_cloud", c[k * 3 + 1])
+		_abyss_mats[k].set_shader_parameter("col_light", c[k * 3 + 2])
+		_abyss_mats[k].set_shader_parameter("sun_dir", sun_dir)
 
 
 func set_warp(amount: float) -> void:
@@ -340,6 +397,7 @@ func set_warp(amount: float) -> void:
 
 
 func _process(delta: float) -> void:
+	_scroll_abyss(delta)
 	var speed := 1.0 + warp * 12.0
 	for r in _rocks:
 		r.position.z += 18.0 * delta * (1.0 + r.scale.x * 0.05) * speed

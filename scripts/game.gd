@@ -80,12 +80,22 @@ var _xr_head: Node3D
 var _xr_panel: MeshInstance3D
 var _vignette: ShaderMaterial
 var _vignette_amt := 0.0
+var _vr_bank := 0.0
+var _vr_pitch := 0.0
 var _origin_prev := Vector3.ZERO
 var _hand_rest := Vector3.ZERO
 var _hand_rest_set := false
 var _aim := Basis.IDENTITY
 var _sight: MeshInstance3D
 var _xr_menu_held := true
+var _xr_roll_held := false
+var _debris: Array[Node3D] = []
+var _debris_timer := 1.0
+var _capture_roll_at := -1.0
+var _capture_worm_at := -1.0
+var _worm: Wormhole
+var _worm_sector := 0
+var _worm_rumble := 0.0
 
 # Mode capture (captures d'écran automatiques pour les mises à jour)
 var capture_dir := ""
@@ -152,12 +162,14 @@ func _setup_input() -> void:
 		"super": [KEY_B, KEY_K, KEY_SHIFT],
 		"start": [KEY_ENTER, KEY_SPACE],
 		"pause": [KEY_ESCAPE, KEY_P],
+		"roll": [KEY_R, KEY_L],
 	}
 	var pads := {
 		"fire": [JOY_BUTTON_A, JOY_BUTTON_RIGHT_SHOULDER],
 		"super": [JOY_BUTTON_B, JOY_BUTTON_Y],
 		"start": [JOY_BUTTON_START, JOY_BUTTON_A],
 		"pause": [JOY_BUTTON_START],
+		"roll": [JOY_BUTTON_X, JOY_BUTTON_LEFT_SHOULDER],
 	}
 	for action in keys:
 		if not InputMap.has_action(action):
@@ -207,6 +219,10 @@ func _parse_args() -> void:
 			_capture_super_at = float(arg.substr(11))
 		elif arg.begins_with("--warp-at="):
 			_capture_warp_at = float(arg.substr(10))
+		elif arg.begins_with("--wormhole-at="):
+			_capture_worm_at = float(arg.substr(14))
+		elif arg.begins_with("--roll-at="):
+			_capture_roll_at = float(arg.substr(10))
 		elif arg.begins_with("--vr-mode="):
 			menus.vr_mode = int(arg.substr(10))
 		elif arg.begins_with("--menu="):
@@ -321,20 +337,32 @@ func _setup_vr(real: bool) -> void:
 func _update_vr(delta: float) -> void:
 	var extreme := menus.vr_mode == 1 and state == "play"
 	if extreme:
-		# Vue rapprochée : juste derrière et au-dessus du vaisseau, on penche avec lui.
-		_xr_origin.position = player.position + Vector3(0, -0.1, 4.4)
-		var roll := clampf(-player.velocity.x * 0.03, -0.45, 0.45)
-		_xr_origin.rotation.z = lerpf(_xr_origin.rotation.z, roll, clampf(delta * 6.0, 0.0, 1.0))
-		_xr_origin.rotation.x = lerpf(_xr_origin.rotation.x, clampf(player.velocity.y * 0.012, -0.2, 0.2), clampf(delta * 6.0, 0.0, 1.0))
+		# Vue rapprochée : juste derrière et au-dessus du vaisseau, on penche avec lui,
+		# on fait les tonneaux avec lui, et on plonge vers l'abîme pendant le saut hyperespace.
+		var bank := clampf(-player.velocity.x * 0.03, -0.45, 0.45)
+		_vr_bank = lerpf(_vr_bank, bank, clampf(delta * 6.0, 0.0, 1.0))
+		_vr_pitch = lerpf(_vr_pitch, clampf(player.velocity.y * 0.012, -0.2, 0.2), clampf(delta * 6.0, 0.0, 1.0))
+		var w := env.warp_amount
+		var dive := sin(clampf(w, 0.0, 1.0) * PI * 0.5)
+		var pitch := _vr_pitch - dive * 0.55
+		var roll := _vr_bank + player.roll_angle
+		var head := player.position + Vector3(0, 1.2 - dive * 14.0, 4.4 - dive * 6.0)
 		# Sensations : les explosions et le super tir secouent le siège.
 		if _shake > 0.0 and menus.shake:
 			var k := _shake * _shake
-			_xr_origin.position += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * k * 0.25
-			_xr_origin.rotation.z += randf_range(-1, 1) * k * 0.02
+			head += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * k * 0.25
+			roll += randf_range(-1, 1) * k * 0.02
+		# On tourne autour des yeux (et pas du sol) : le tonneau se fait sur place.
+		var basis := Basis.from_euler(Vector3(pitch, 0.0, roll))
+		var eye := Vector3(0, _xr_head.position.y, 0)
+		_xr_origin.basis = basis
+		_xr_origin.position = head - basis * eye
+		_update_debris(delta, head)
 	else:
 		# Confort : siège fixe derrière l'aire de jeu, rien ne bouge sans toi.
 		_xr_origin.position = Vector3(0, -1.4, 8.0)
 		_xr_origin.rotation = Vector3.ZERO
+		_update_debris(delta, Vector3.ZERO, false)
 	# Vignette : seulement en Confort, quand le décor bouge vite (saut hyperespace, cockpit...).
 	var speed := (_xr_origin.position - _origin_prev).length() / maxf(delta, 0.001)
 	_origin_prev = _xr_origin.position
@@ -356,6 +384,7 @@ func _update_vr(delta: float) -> void:
 func apply_vr_mode() -> void:
 	if not xr_active:
 		return
+	env.set_abyss(menus.vr_mode == 1)
 	recenter()
 
 
@@ -551,6 +580,11 @@ func _next_wave() -> void:
 	var t := 1.5
 	var sec := _sector_of(wave)
 	if sec % SpaceEnv.SECTORS.size() != env.sector:
+		if _use_wormhole():
+			# Trou de ver : la vague commencera à la sortie du tunnel.
+			wave -= 1
+			_start_wormhole(sec)
+			return
 		_warp_to(sec)
 		t += 3.0
 	# Chaque secteur a sa spécialité : astéroïdes dans la ceinture, intercepteurs près de la géante rouge.
@@ -623,6 +657,7 @@ func _warp_to(sec: int) -> void:
 	audio.play_ui("wave_start", -2.0, 0.7)
 	var tw := create_tween()
 	tw.tween_method(env.set_warp, 0.0, 1.0, 1.2).set_ease(Tween.EASE_IN)
+	rumble(0.35, 2.5)
 	tw.tween_callback(func():
 		hud.flash(0.9, Color(0.8, 0.9, 1.0))
 		env.apply_sector(sec))
@@ -846,6 +881,7 @@ func _try_super() -> void:
 	_shake = 0.6
 	hud.flash(0.7, Color(0.6, 0.85, 1.0))
 	_beam_sound.play()
+	rumble(0.6, 3.0)
 	if capture_dir != "":
 		print("super tir")
 	player.invulnerable = maxf(player.invulnerable, 0.01)
@@ -979,6 +1015,7 @@ func _kill_enemy(e: Enemy, give_points: bool = true) -> void:
 			var off := Vector3(randf_range(-1, 1), randf_range(-0.5, 0.5), randf_range(-1, 1)) * e.radius
 			get_tree().create_timer(0.12 * i).timeout.connect(func(): Fx.explosion(actors, e.global_position + off, 1.4))
 		audio.play_at("explosion_big", e.global_position, 4.0)
+		rumble(0.9 if e.kind == "boss" else 0.5, 0.6 if e.kind == "boss" else 0.3)
 		audio.duck(10.0 if e.kind == "boss" else 5.0, 2.0)
 		_shake = 0.8 if e.kind == "boss" else 0.4
 		hud.flash(0.5, Color(1.0, 0.8, 0.5))
@@ -1047,6 +1084,7 @@ func _damage_player(amount: float) -> void:
 		return
 	shield -= amount * Menus.DIFF_DAMAGE[menus.difficulty]
 	player.shield_hit()
+	rumble(0.8, 0.25)
 	audio.play_at("hit", player.global_position, -2.0)
 	_shake = maxf(_shake, 0.35)
 	hud.flash(0.35, Color(1.0, 0.2, 0.1))
@@ -1092,6 +1130,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		pause()
 	elif event.is_action_pressed("super"):
 		_try_super()
+	elif event.is_action_pressed("roll"):
+		_try_roll()
 
 
 func start_from_menu() -> void:
@@ -1119,14 +1159,24 @@ func _xr_buttons() -> Vector2i:
 		if c != null and c.get_is_active():
 			if c.get_float("trigger") > 0.5:
 				fire = 1
-			if c.is_button_pressed("ax_button") or c.get_float("grip") > 0.8:
+			if c.get_float("grip") > 0.8 or (c == _xr_right and c.is_button_pressed("ax_button")):
 				sup = 1
 	return Vector2i(fire, sup)
+
+
+## Bouton X de la manette gauche : tonneau.
+func _xr_roll_pressed() -> bool:
+	return _xr_left != null and _xr_left.get_is_active() and _xr_left.is_button_pressed("ax_button")
 
 
 # ------------------------------------------------------------------ boucle
 func _process(delta: float) -> void:
 	if get_tree().paused:
+		return
+	if state == "transit":
+		_update_wormhole(delta)
+		_update_hud()
+		_update_capture(delta)
 		return
 	_update_camera(delta)
 	if xr_active:
@@ -1150,6 +1200,10 @@ func _process(delta: float) -> void:
 			fire = true
 		if b.y == 1:
 			_try_super()
+		var r := _xr_roll_pressed()
+		if r and not _xr_roll_held:
+			_try_roll()
+		_xr_roll_held = r
 
 	if capture_dir != "":
 		_autopilot(delta)
@@ -1230,6 +1284,16 @@ func _autopilot(delta: float) -> void:
 		get_tree().create_timer(1.0).timeout.connect(func(): menus.move(2); menus.activate(0))
 		get_tree().create_timer(1.6).timeout.connect(func(): menus.move(1))
 		get_tree().create_timer(2.2).timeout.connect(func(): menus.activate(0); menus.move(4); menus.activate(0))
+	if _capture_worm_at >= 0.0 and _capture_clock >= _capture_worm_at:
+		_capture_worm_at = -1.0
+		for e in enemies:
+			e.queue_free()
+		enemies.clear()
+		_spawn_queue.clear()
+		_start_wormhole(env.sector + 1)
+	if _capture_roll_at >= 0.0 and _capture_clock >= _capture_roll_at:
+		_capture_roll_at = -1.0
+		_try_roll()
 	if _capture_super_at >= 0.0 and _capture_clock >= _capture_super_at:
 		_capture_super_at = -1.0
 		super_charge = 100.0
@@ -1438,3 +1502,143 @@ func _capture_menus() -> void:
 		"pause":
 			_start_game()
 			menus.open("pause")
+
+
+# ------------------------------------------------------------------ sensations
+func _try_roll() -> void:
+	if state != "play" or get_tree().paused:
+		return
+	var dir := _input_vector().x
+	if absf(dir) < 0.2:
+		dir = -1.0 if player.position.x > 0.0 else 1.0
+	if player.barrel_roll(dir):
+		audio.play_at("roll", player.global_position, -2.0)
+		rumble(0.4, 0.5)
+
+
+## Vibration des manettes VR (amplitude 0..1, durée en secondes).
+func rumble(amp: float, dur: float) -> void:
+	if not xr_active:
+		return
+	for c in [_xr_left, _xr_right]:
+		if c != null and c.get_is_active():
+			c.trigger_haptic_pulse(&"haptic", 0.0, amp, dur, 0.0)
+
+
+## Mode Extrême : des rochers frôlent la tête à toute vitesse, avec un souffle qui passe.
+func _update_debris(delta: float, head: Vector3, on: bool = true) -> void:
+	for d in _debris.duplicate():
+		if not on:
+			_debris.erase(d)
+			d.queue_free()
+			continue
+		var speed: float = d.get_meta("speed") * (1.0 + env.warp_amount * 4.0)
+		d.position.z += speed * delta
+		d.rotation += Vector3(1.3, 0.7, 0.4) * delta * 2.0
+		if not d.get_meta("passed") and d.position.z > head.z - 6.0:
+			d.set_meta("passed", true)
+			audio.play_at("whoosh", d.position, 2.0, randf_range(0.85, 1.2))
+			rumble(0.25, 0.12)
+		if d.position.z > head.z + 40.0:
+			_debris.erase(d)
+			d.queue_free()
+	if not on or state != "play":
+		return
+	_debris_timer -= delta * (1.0 + env.warp_amount * 3.0)
+	if _debris_timer <= 0.0:
+		_debris_timer = randf_range(0.5, 1.3)
+		var rock: Node3D = SpaceEnv.ASTEROID_SCENE.instantiate()
+		var ang := randf() * TAU
+		var dist := randf_range(1.6, 4.5)
+		rock.position = head + Vector3(cos(ang) * dist, sin(ang) * dist * 0.8, -260.0)
+		rock.scale = Vector3.ONE * randf_range(0.25, 0.9)
+		rock.set_meta("speed", randf_range(110.0, 170.0))
+		rock.set_meta("passed", false)
+		actors.add_child(rock)
+		_debris.append(rock)
+
+
+# ------------------------------------------------------------------ trou de ver
+## Le trou de ver remplace le saut hyperespace sur écran et en VR Extrême.
+## En VR Confort on garde le saut en ligne droite (bien moins secouant).
+func _use_wormhole() -> bool:
+	return not (xr_active and menus.vr_mode == 0)
+
+
+func _start_wormhole(sec: int) -> void:
+	state = "transit"
+	_worm_sector = sec
+	_touch_active = false
+	beam.visible = false
+	beam_time = 0.0
+	_beam_sound.stop()
+	for p in enemy_shots:
+		if is_instance_valid(p):
+			p.queue_free()
+	enemy_shots.clear()
+	for u in powerups:
+		if is_instance_valid(u):
+			u.queue_free()
+	powerups.clear()
+	_worm = Wormhole.new()
+	add_child(_worm)
+	_worm.global_position = player.global_position + Vector3(0, 0, -6.0)
+	_worm.build(sec)
+	if _sight != null:
+		_sight.visible = false
+	hud.flash(0.8, Color(0.7, 0.8, 1.0))
+	hud.message("TROU DE VER", "Accroche-toi !", 2.5)
+	audio.play_ui("wave_start", -2.0, 0.6)
+	_beam_sound.pitch_scale = 0.6
+	_beam_sound.play()
+	audio.duck(6.0, 9.0)
+
+
+func _update_wormhole(delta: float) -> void:
+	var t := _worm.ride(delta)
+	# Le vaisseau suit le tube ; on le fait onduler un peu pour la vie.
+	var bob := Vector3(sin(_worm.distance * 0.05) * 0.6, sin(_worm.distance * 0.08) * 0.4, 0)
+	player.global_transform = Transform3D(t.basis, t.origin + t.basis * bob)
+	_update_options(delta)
+	if xr_active:
+		var eye := Vector3(0, _xr_head.position.y, 0)
+		var head := t * Vector3(0, 1.3, 4.6)
+		_xr_origin.basis = t.basis
+		_xr_origin.position = head - t.basis * eye
+		_vignette.set_shader_parameter("intensity", 0.0)
+		_worm_rumble -= delta
+		if _worm_rumble <= 0.0:
+			_worm_rumble = 0.25
+			rumble(clampf(_worm.speed / 400.0, 0.1, 0.8), 0.3)
+	elif camera != null:
+		var cam_pos := t * Vector3(0, 2.6, 9.0)
+		camera.global_position = camera.global_position.lerp(cam_pos, clampf(delta * 8.0, 0.0, 1.0))
+		camera.look_at(_worm.ahead(45.0), t.basis.y)
+	_beam_sound.volume_db = -8.0 + _worm.speed * 0.01
+	if _worm.done:
+		_end_wormhole()
+
+
+func _end_wormhole() -> void:
+	_worm.queue_free()
+	_worm = null
+	_beam_sound.stop()
+	_beam_sound.pitch_scale = 1.0
+	_beam_sound.volume_db = -3.0
+	player.transform = Transform3D(Basis(), Vector3(0, -1.0, 0))
+	player.invulnerable = 1.5
+	if camera != null:
+		camera.position = Vector3(0, 5.5, 12.0)
+	hud.flash(1.0, Color(1.0, 1.0, 1.0))
+	env.apply_sector(_worm_sector)
+	shown_sector = _worm_sector + 1
+	var info: Dictionary = SpaceEnv.SECTORS[_worm_sector % SpaceEnv.SECTORS.size()]
+	audio.play_at("explosion_big", player.global_position, -4.0, 1.4)
+	rumble(0.9, 0.5)
+	state = "play"
+	_wave_clock = 0.0
+	_idle = 0.0
+	if capture_dir != "":
+		wave = _worm_sector * 6
+	_next_wave()
+	hud.message("SECTEUR %d" % shown_sector, info["name"], 3.5)

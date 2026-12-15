@@ -15,6 +15,27 @@ var _shield: MeshInstance3D
 var _shield_mat: StandardMaterial3D
 var _shield_flash := 0.0
 var _engine_lights: Array[OmniLight3D] = []
+## Tonneau : rotation complète sur l'axe du vaisseau, avec un écart sur le côté.
+const ROLL_TIME := 0.65
+var roll_angle := 0.0
+var _roll_t := 0.0
+var _roll_dir := 1.0
+var _roll_cool := 0.0
+
+
+func is_rolling() -> bool:
+	return _roll_t > 0.0
+
+
+## Lance un tonneau vers la gauche (-1) ou la droite (+1). Rend faux s'il est encore en recharge.
+func barrel_roll(dir: float) -> bool:
+	if _roll_t > 0.0 or _roll_cool > 0.0:
+		return false
+	_roll_dir = -1.0 if dir < 0.0 else 1.0
+	_roll_t = ROLL_TIME
+	_roll_cool = ROLL_TIME + 0.6
+	invulnerable = maxf(invulnerable, ROLL_TIME)
+	return true
 
 
 func _ready() -> void:
@@ -96,14 +117,26 @@ func move_to(target: Vector2, delta: float) -> void:
 
 
 func _bank() -> void:
+	if _roll_t > 0.0:
+		return
 	_model.rotation.z = lerp_angle(_model.rotation.z, -velocity.x * 0.045, 0.2)
 	_model.rotation.x = lerp_angle(_model.rotation.x, velocity.y * 0.025, 0.2)
 
 
 func _process(delta: float) -> void:
+	_roll_cool -= delta
+	if _roll_t > 0.0:
+		_roll_t -= delta
+		var k := 1.0 - maxf(_roll_t, 0.0) / ROLL_TIME
+		# Accélère puis ralentit : un tour complet.
+		roll_angle = -_roll_dir * TAU * (k * k * (3.0 - 2.0 * k))
+		_model.rotation.z = roll_angle
+		position.x = clampf(position.x + _roll_dir * 14.0 * delta * sin(k * PI) * 1.6, -BOUNDS.x, BOUNDS.x)
+		if _roll_t <= 0.0:
+			roll_angle = 0.0
 	if invulnerable > 0.0:
 		invulnerable -= delta
-		_model.visible = fmod(invulnerable, 0.16) > 0.06 or invulnerable <= 0.0
+		_model.visible = fmod(invulnerable, 0.16) > 0.06 or invulnerable <= 0.0 or _roll_t > 0.0
 	if _shield_flash > 0.0:
 		_shield_flash -= delta
 	_shield_mat.albedo_color.a = clampf(_shield_flash * 2.0, 0.0, 0.8)

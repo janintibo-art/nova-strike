@@ -220,7 +220,7 @@ func _desc() -> String:
 		"shop":
 			return game.shop_desc(sel)
 		"title":
-			return "Déplacement : flèches ou ZQSD   Tir : Espace   Super tir : B   Pause : Échap"
+			return "Déplacement : flèches ou ZQSD   Tir : Espace   Super tir : B   Tonneau : R   Pause : Échap"
 	return ""
 
 

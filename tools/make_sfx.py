@@ -19,7 +19,7 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "
 RETRO = {
     "explosion_small": (11025, 7), "explosion": (11025, 7), "explosion_big": (11025, 8),
     "player_death": (11025, 8), "hit": (11025, 6), "impact": (16000, 6),
-    "beam": (22050, 9), "engine": (22050, 10), "boss_alarm": (16000, 8),
+    "beam": (22050, 9), "whoosh": (22050, 9), "roll": (22050, 9), "engine": (22050, 10), "boss_alarm": (16000, 8),
 }
 
 
@@ -204,6 +204,26 @@ def start():
     return arpeggio([72, 79, 84], 0.06, "square", 9.0, 0.4)
 
 
+def whoosh():
+    """Débris qui frôle la tête : souffle filtré qui monte puis s'éloigne."""
+    n = int(0.7 * RATE)
+    t = np.arange(n) / RATE
+    env = np.exp(-((t - 0.28) / 0.12) ** 2)
+    s = filt(noise(n), "bp", 400 + 2600 * env, 1.4) * env
+    s += filt(noise(n), "lp", 300, 0.7) * env * 0.6
+    return s
+
+
+def roll():
+    """Tonneau : souffle tournant (le filtre oscille)."""
+    n = int(0.75 * RATE)
+    t = np.arange(n) / RATE
+    env = np.sin(np.pi * np.clip(t / 0.7, 0, 1)) ** 1.5
+    s = filt(noise(n), "bp", 700 + 900 * (0.5 + 0.5 * np.sin(2 * np.pi * 3.0 * t)), 2.0) * env
+    s += supersaw(82, n, 3, 0.02) * env * 0.15
+    return reverb(s, 0.2, 0.8)
+
+
 def coin():
     """Cristal ramassé : double bip aigu façon borne d'arcade."""
     n = int(0.16 * RATE)
@@ -273,6 +293,8 @@ if __name__ == "__main__":
     out("wave_start", wave_start())
     out("game_over", game_over())
     out("start", start())
+    out("whoosh", whoosh(), 0.8)
+    out("roll", roll(), 0.8)
     out("coin", coin(), 0.7)
     out("buy", buy())
     out("deny", deny(), 0.7)

@@ -33,6 +33,12 @@ sont sur la page **Releases → « dernier »** :
   pas de secousses, flashs adoucis.
 - **Mode Extrême** : collé derrière le vaisseau, la vue penche avec lui dans les virages
   et tremble avec les explosions. Pour les sensations.
+- **Sensations (Extrême)** : une mer de nuages défile 150 m sous le vaisseau (et un fond lumineux à 650 m),
+  des rochers frôlent la tête avec un souffle, la vue plonge vers l'abîme pendant le saut,
+  le tonneau fait tourner la vue à 360°, et les manettes vibrent.
+- **Trou de ver** : entre deux galaxies (sur écran et en Extrême), un tunnel de verre façon grand 8 :
+  descentes, looping, tire-bouchon, grande chute. En Confort, on garde le saut en ligne droite.
+- **Tonneau** : R ou L au clavier, X ou LB à la manette, X sur la manette VR gauche. Esquive invincible.
 - **Pilotage** : au stick, ou à la main (le vaisseau suit la main droite et tire là où tu pointes).
 - Le HUD complet (score, jauges, menus) flotte devant toi. Bouton Menu : pause. Bouton B : retour.
 - Les deux réglages sont dans Options. Sans casque, `--vr-sim` simule la vue VR sur PC.
@@ -105,6 +111,7 @@ godot --fixed-fps 30 -- --capture=captures --shots=4,8 --prefix=jeu --wave=1 --s
 # sans tirer (pour bien voir les ennemis) : --nofire
 # un menu : --menu=title (ou options, scores, over, pause)
 # vue VR simulée : --vr-sim --vr-mode=0 (confort) ou 1 (extrême)
+# trou de ver : --wormhole-at=2   tonneau : --roll-at=5
 ```
 
 `--wave=6` démarre directement au vaisseau amiral.
