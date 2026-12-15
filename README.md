@@ -1,1 +1,66 @@
-# nova-strike
+# Nova Strike
+
+Shoot'em up spatial en 3D fait avec **Godot 4.8** et **Blender**.
+On pilote un chasseur dans l'espace, on détruit des vagues d'ennemis, on monte
+son arme avec les bonus et on déclenche le **super tir** quand la jauge est pleine.
+Jouable sur PC (clavier ou manette), sur téléphone Android (tactile) et en VR sur PC.
+
+## Télécharger
+
+Chaque envoi sur `main` lance la compilation sur GitHub. Les fichiers prêts
+sont sur la page **Releases → « dernier »** :
+
+- `NovaStrike_Windows.zip` : dézipper, puis lancer `NovaStrike.exe`
+  (ou `NovaStrike_VR.bat` avec un casque branché : SteamVR, Quest Link ou Air Link).
+- `NovaStrike.apk` : à installer sur un téléphone Android (autoriser les sources inconnues).
+
+## Commandes
+
+| Action | Clavier | Manette | Téléphone | VR |
+|---|---|---|---|---|
+| Déplacer | Flèches ou ZQSD | Stick gauche | Glisser le doigt | Stick |
+| Tirer | Espace | A / RB / gâchette droite | Automatique | Gâchette |
+| Super tir | B ou Maj | B / Y / gâchette gauche | Bouton SUPER | A/X ou poignée |
+| Pause | Échap ou P | Start | | |
+
+## Le jeu
+
+- **Armes** (bonus bleu `W`) : 5 niveaux. Double laser, canons d'ailes, tir en éventail,
+  missiles à tête chercheuse, puis lasers latéraux et cadence accélérée.
+- **Bouclier** (bonus vert `S`) : recharge le bouclier.
+- **Super tir** (bonus or `N` et ennemis détruits) : un rayon géant pendant 3 secondes,
+  qui pulvérise tout devant le vaisseau et efface les tirs ennemis.
+- **Ennemis** : drones, intercepteurs qui plongent sur le joueur, astéroïdes,
+  croiseurs, et un vaisseau amiral toutes les 6 vagues. La difficulté augmente à chaque cycle.
+
+## Organisation
+
+```
+scenes/main.tscn          scène de départ
+scripts/game.gd           boucle de jeu, vagues, tirs, collisions, VR, captures
+scripts/space_env.gd      décor : ciel, soleil, planètes, astéroïdes, poussière
+scripts/player.gd         vaisseau du joueur
+scripts/enemy.gd          ennemis et leurs motifs de vol
+shaders/                  ciel étoilé, planètes, atmosphères, anneaux, rayon
+assets/models/*.glb       modèles générés par tools/blender/make_models.py
+assets/sfx/*.wav          bruitages générés par tools/make_sfx.py
+.github/workflows/        compilation automatique (.exe + .apk)
+```
+
+Régénérer les modèles : `blender --background --python tools/blender/make_models.py`
+
+## Captures automatiques
+
+Le jeu sait se piloter seul et prendre des captures :
+
+```
+godot --fixed-fps 30 -- --capture=captures --shots=4,8 --prefix=jeu --wave=1 --super-at=7
+```
+
+`--wave=6` démarre directement au vaisseau amiral.
+
+## Note sur l'APK
+
+L'APK est signé avec la clé de débogage `tools/android/debug.keystore`
+(clé publique de test, pas un secret), pour que chaque nouvelle version
+s'installe par-dessus l'ancienne. La version Quest (VR autonome) viendra plus tard.

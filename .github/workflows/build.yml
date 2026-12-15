@@ -1,0 +1,101 @@
+name: Compilation
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.8"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Java 17 (pour l'APK)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache de Godot
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot-bin
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}
+
+      - name: Installer Godot et les modèles d'export
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot-bin ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          cd /tmp
+          wget -q https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          unzip -q Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot-bin/godot
+          wget -q https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          unzip -q Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          mv templates/* ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
+          rm -rf templates *.tpz *.zip
+
+      - name: Réglages Android de l'éditeur
+        run: |
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-${GODOT_VERSION}.tres <<CONF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "${ANDROID_SDK_ROOT}"
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          export/android/debug_keystore = "${GITHUB_WORKSPACE}/tools/android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          CONF
+          sed -i 's/^ *//' ~/.config/godot/editor_settings-${GODOT_VERSION}.tres
+          cat ~/.config/godot/editor_settings-${GODOT_VERSION}.tres
+
+      - name: Importer les ressources
+        run: ~/godot-bin/godot --headless --import
+
+      - name: Exporter Windows (.exe)
+        run: |
+          mkdir -p build/windows
+          ~/godot-bin/godot --headless --export-release "Windows" build/windows/NovaStrike.exe
+          test -s build/windows/NovaStrike.exe
+          printf 'start "" "%%~dp0NovaStrike.exe" --xr-mode on\r\n' > build/windows/NovaStrike_VR.bat
+          cd build/windows && zip -q -r ../NovaStrike_Windows.zip .
+
+      - name: Exporter Android (.apk)
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ github.workspace }}/tools/android/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          mkdir -p build/android
+          ~/godot-bin/godot --headless --export-debug "Android" build/android/NovaStrike.apk
+          test -s build/android/NovaStrike.apk
+
+      - name: Garder les fichiers (artefacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-strike-${{ github.run_number }}
+          path: |
+            build/NovaStrike_Windows.zip
+            build/android/NovaStrike.apk
+
+      - name: Publier la page de téléchargement "dernier"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete dernier --yes --cleanup-tag || true
+          gh release create dernier build/NovaStrike_Windows.zip build/android/NovaStrike.apk \
+            --title "Nova Strike - dernière version (build ${{ github.run_number }})" \
+            --notes "Compilé automatiquement depuis le commit ${{ github.sha }}. PC : dézipper puis lancer NovaStrike.exe (ou NovaStrike_VR.bat avec un casque branché). Téléphone : installer NovaStrike.apk."

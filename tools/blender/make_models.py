@@ -1,0 +1,238 @@
+"""Génère les modèles 3D de Nova Strike avec Blender et les exporte en .glb.
+
+Utilisation (Blender 4.x ou 5.x) :
+    blender --background --python tools/blender/make_models.py
+
+ou avec le module Python bpy :
+    python tools/blender/make_models.py
+
+Convention : le nez des vaisseaux pointe vers +Y dans Blender,
+ce qui donne -Z (l'avant) dans Godot après export glTF.
+"""
+import math
+import os
+
+import bpy
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "models"))
+
+
+def reset():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def material(name, color, metallic=0.6, roughness=0.35, emission=None, strength=0.0):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    bsdf.inputs["Base Color"].default_value = (*color, 1.0)
+    bsdf.inputs["Metallic"].default_value = metallic
+    bsdf.inputs["Roughness"].default_value = roughness
+    if emission is not None:
+        bsdf.inputs["Emission Color"].default_value = (*emission, 1.0)
+        bsdf.inputs["Emission Strength"].default_value = strength
+    return mat
+
+
+def assign(obj, mat):
+    obj.data.materials.clear()
+    obj.data.materials.append(mat)
+
+
+def shade(obj, smooth=False):
+    for p in obj.data.polygons:
+        p.use_smooth = smooth
+
+
+def cube(name, loc, scale, mat, rot=(0, 0, 0)):
+    bpy.ops.mesh.primitive_cube_add(location=loc, rotation=rot)
+    o = bpy.context.active_object
+    o.name = name
+    o.scale = scale
+    assign(o, mat)
+    return o
+
+
+def cone(name, loc, r1, r2, depth, mat, rot=(0, 0, 0), verts=16, smooth=True):
+    bpy.ops.mesh.primitive_cone_add(vertices=verts, radius1=r1, radius2=r2, depth=depth, location=loc, rotation=rot)
+    o = bpy.context.active_object
+    o.name = name
+    assign(o, mat)
+    shade(o, smooth)
+    return o
+
+
+def cyl(name, loc, r, depth, mat, rot=(0, 0, 0), verts=16, smooth=True):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=depth, location=loc, rotation=rot)
+    o = bpy.context.active_object
+    o.name = name
+    assign(o, mat)
+    shade(o, smooth)
+    return o
+
+
+def sphere(name, loc, r, mat, scale=(1, 1, 1), smooth=True, seg=24, rings=12):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=seg, ring_count=rings, radius=r, location=loc)
+    o = bpy.context.active_object
+    o.name = name
+    o.scale = scale
+    assign(o, mat)
+    shade(o, smooth)
+    return o
+
+
+def wedge(name, pts_top, thickness, mat):
+    """Aile plate à partir d'un contour 2D (x, y)."""
+    mesh = bpy.data.meshes.new(name)
+    n = len(pts_top)
+    verts = [(x, y, thickness / 2) for x, y in pts_top] + [(x, y * 0.98, -thickness / 2) for x, y in pts_top]
+    faces = [list(range(n)), list(reversed(range(n, 2 * n)))]
+    for i in range(n):
+        j = (i + 1) % n
+        faces.append([i, i + n, j + n, j])
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    o = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(o)
+    assign(o, mat)
+    return o
+
+
+def mirror_x(obj):
+    m = obj.modifiers.new("mirror", "MIRROR")
+    m.use_axis[0] = True
+    return obj
+
+
+def bevel(obj, w=0.03):
+    m = obj.modifiers.new("bevel", "BEVEL")
+    m.width = w
+    m.segments = 2
+    return obj
+
+
+def export(name):
+    for o in bpy.context.scene.objects:
+        o.select_set(True)
+    path = os.path.join(OUT, name + ".glb")
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_apply=True, use_selection=False)
+    print("export:", path)
+
+
+# ---------------------------------------------------------------- vaisseau joueur
+def make_player():
+    reset()
+    hull = material("coque", (0.85, 0.88, 0.94), 0.45, 0.38)
+    dark = material("sombre", (0.16, 0.18, 0.24), 0.5, 0.45)
+    accent = material("accent", (0.05, 0.45, 1.0), 0.5, 0.3, (0.1, 0.5, 1.0), 2.0)
+    glass = material("cockpit", (0.02, 0.15, 0.25), 0.9, 0.05, (0.2, 0.8, 1.0), 1.2)
+    engine = material("reacteur", (0.2, 0.6, 1.0), 0.0, 0.5, (0.3, 0.75, 1.0), 12.0)
+
+    body = cone("fuselage", (0, 0.4, 0), 0.42, 0.06, 3.4, hull, rot=(-math.pi / 2, 0, 0), verts=8, smooth=False)
+    body.scale = (1.0, 0.55, 1.0)
+    bevel(body, 0.02)
+    cube("dos", (0, -0.6, 0.12), (0.32, 0.9, 0.16), dark)
+    sphere("verriere", (0, 0.55, 0.2), 0.32, glass, scale=(0.75, 1.9, 0.6))
+    wing = wedge("aile", [(0.25, 0.6), (2.1, -0.9), (2.25, -1.35), (0.3, -1.1)], 0.08, hull)
+    mirror_x(wing)
+    stripe = wedge("liseret", [(1.2, -0.35), (2.12, -1.0), (2.2, -1.3), (1.35, -0.95)], 0.1, accent)
+    mirror_x(stripe)
+    tail = cube("derive", (0, -1.2, 0.45), (0.04, 0.35, 0.35), hull)
+    tail.rotation_euler = (math.radians(-25), 0, 0)
+    for side in (-1, 1):
+        cyl("nacelle%d" % side, (0.62 * side, -0.9, -0.02), 0.2, 1.3, dark, rot=(math.pi / 2, 0, 0))
+        cyl("tuyere%d" % side, (0.62 * side, -1.58, -0.02), 0.15, 0.08, engine, rot=(math.pi / 2, 0, 0))
+        cyl("canon%d" % side, (2.15 * side, -0.3, 0.0), 0.05, 1.4, dark, rot=(math.pi / 2, 0, 0), verts=8)
+        sphere("feu%d" % side, (2.15 * side, 0.42, 0.0), 0.06, accent)
+    export("player_ship")
+
+
+# ---------------------------------------------------------------- drone (soucoupe)
+def make_drone():
+    reset()
+    shell = material("coque_drone", (0.55, 0.12, 0.1), 0.7, 0.3)
+    core = material("coeur", (1.0, 0.3, 0.05), 0.0, 0.4, (1.0, 0.35, 0.05), 8.0)
+    dark = material("sombre", (0.07, 0.06, 0.07), 0.8, 0.4)
+    sphere("disque", (0, 0, 0), 1.0, shell, scale=(1.0, 1.0, 0.28), seg=32)
+    cyl("anneau", (0, 0, 0), 1.12, 0.1, dark, verts=32)
+    sphere("oeil", (0, 0, 0.18), 0.38, core, scale=(1, 1, 0.7))
+    for i in range(6):
+        a = i * math.pi / 3
+        sphere("lampe%d" % i, (math.cos(a) * 0.95, math.sin(a) * 0.95, 0), 0.08, core)
+    export("enemy_drone")
+
+
+# ---------------------------------------------------------------- intercepteur
+def make_interceptor():
+    reset()
+    hull = material("coque_int", (0.25, 0.08, 0.32), 0.8, 0.3)
+    glow = material("lueur", (0.9, 0.1, 1.0), 0.0, 0.4, (1.0, 0.15, 0.9), 7.0)
+    dark = material("sombre", (0.05, 0.05, 0.06), 0.8, 0.4)
+    body = cone("corps", (0, 0, 0), 0.5, 0.0, 2.6, hull, rot=(-math.pi / 2, 0, 0), verts=6, smooth=False)
+    body.scale = (1, 0.6, 1)
+    w = wedge("lame", [(0.2, 0.2), (1.8, 1.1), (1.6, -0.2), (0.3, -1.0)], 0.07, dark)
+    mirror_x(w)
+    w2 = wedge("bord", [(1.55, 0.9), (1.8, 1.1), (1.7, 0.4)], 0.1, glow)
+    mirror_x(w2)
+    sphere("oeil", (0, 0.4, 0.2), 0.18, glow)
+    cyl("reac", (0, -1.25, 0), 0.22, 0.1, glow, rot=(math.pi / 2, 0, 0))
+    export("enemy_interceptor")
+
+
+# ---------------------------------------------------------------- croiseur / boss
+def make_cruiser():
+    reset()
+    hull = material("coque_cr", (0.35, 0.37, 0.3), 0.85, 0.35)
+    dark = material("sombre", (0.06, 0.06, 0.07), 0.8, 0.45)
+    glow = material("lueur_cr", (1.0, 0.6, 0.1), 0.0, 0.4, (1.0, 0.55, 0.1), 9.0)
+    red = material("rouge", (1.0, 0.1, 0.05), 0.0, 0.4, (1.0, 0.08, 0.04), 10.0)
+    main = cube("coque", (0, 0, 0), (1.2, 3.0, 0.5), hull)
+    bevel(main, 0.12)
+    nose = cone("proue", (0, 3.6, 0), 1.2, 0.3, 1.4, hull, rot=(-math.pi / 2, 0, 0), verts=4, smooth=False)
+    nose.rotation_euler[1] = math.pi / 4
+    nose.scale = (1.0, 0.45, 1.0)
+    cube("pont", (0, -1.0, 0.75), (0.6, 1.2, 0.35), dark)
+    cube("tour", (0, -1.6, 1.25), (0.25, 0.4, 0.3), hull)
+    for side in (-1, 1):
+        cube("flanc%d" % side, (1.9 * side, -0.6, 0), (0.6, 2.2, 0.35), dark)
+        for k in range(3):
+            cyl("tourelle%d_%d" % (side, k), (1.9 * side, 0.6 - k * 1.2, 0.45), 0.25, 0.25, hull)
+            sphere("canon%d_%d" % (side, k), (1.9 * side, 0.85 - k * 1.2, 0.5), 0.09, red)
+        cyl("moteur%d" % side, (1.0 * side, -3.2, 0), 0.45, 0.5, dark, rot=(math.pi / 2, 0, 0))
+        cyl("flamme%d" % side, (1.0 * side, -3.47, 0), 0.36, 0.06, glow, rot=(math.pi / 2, 0, 0))
+    for k in range(8):
+        cube("hublot%d" % k, (0, 2.0 - k * 0.5, 0.52), (0.5, 0.05, 0.02), glow)
+    export("enemy_cruiser")
+
+
+# ---------------------------------------------------------------- astéroïde
+def make_asteroid():
+    reset()
+    rock = material("roche", (0.32, 0.27, 0.23), 0.05, 0.9)
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4, radius=1.0)
+    o = bpy.context.active_object
+    o.name = "asteroide"
+    tex = bpy.data.textures.new("bosses", type="VORONOI")
+    tex.noise_scale = 0.55
+    d = o.modifiers.new("relief", "DISPLACE")
+    d.texture = tex
+    d.strength = 0.35
+    tex2 = bpy.data.textures.new("grain", type="CLOUDS")
+    tex2.noise_scale = 0.25
+    d2 = o.modifiers.new("grain", "DISPLACE")
+    d2.texture = tex2
+    d2.strength = 0.12
+    o.scale = (1.0, 0.8, 0.9)
+    assign(o, rock)
+    shade(o, True)
+    export("asteroid")
+
+
+if __name__ == "__main__":
+    os.makedirs(OUT, exist_ok=True)
+    make_player()
+    make_drone()
+    make_interceptor()
+    make_cruiser()
+    make_asteroid()

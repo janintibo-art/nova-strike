@@ -1,0 +1,99 @@
+class_name Projectile
+extends Node3D
+## Tir du joueur ou d'un ennemi. Le jeu teste les collisions par segment
+## (position précédente vers position actuelle) pour ne rien traverser.
+
+var velocity := Vector3.ZERO
+var damage := 1.0
+var radius := 0.35
+var from_player := true
+var life := 3.0
+var homing_target: Node3D = null
+var turn_rate := 4.0
+var prev_position := Vector3.ZERO
+
+
+static func make_laser(color: Color, length: float = 1.8, thickness: float = 0.09) -> Projectile:
+	var p := Projectile.new()
+	var mi := MeshInstance3D.new()
+	mi.mesh = Res.capsule(thickness, length)
+	mi.material_override = Res.glow_mat(color, 3.0)
+	mi.rotation.x = PI / 2.0
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.add_child(mi)
+	return p
+
+
+static func make_orb(color: Color, size: float = 0.35) -> Projectile:
+	var p := Projectile.new()
+	var core := MeshInstance3D.new()
+	core.mesh = Res.sphere(size * 0.55)
+	core.material_override = Res.glow_mat(Color(1, 1, 1), 3.0)
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.add_child(core)
+	var halo := MeshInstance3D.new()
+	halo.mesh = Res.sphere(size)
+	halo.material_override = Res.glow_mat(color, 3.5)
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	halo.transparency = 0.35
+	p.add_child(halo)
+	p.radius = size
+	return p
+
+
+static func make_missile() -> Projectile:
+	var p := Projectile.new()
+	var body := MeshInstance3D.new()
+	body.mesh = Res.capsule(0.12, 0.9)
+	body.material_override = Res.glow_mat(Color(1.0, 0.85, 0.5), 1.2)
+	body.rotation.x = PI / 2.0
+	p.add_child(body)
+	var trail := CPUParticles3D.new()
+	trail.amount = 24
+	trail.lifetime = 0.35
+	trail.local_coords = false
+	trail.gravity = Vector3.ZERO
+	trail.initial_velocity_min = 0.5
+	trail.initial_velocity_max = 1.5
+	trail.scale_amount_min = 0.3
+	trail.scale_amount_max = 0.5
+	var q := QuadMesh.new()
+	q.size = Vector2(1, 1)
+	q.material = Res.additive_mat(Color(3.0, 1.4, 0.4))
+	trail.mesh = q
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1, 1, 1, 1))
+	grad.set_color(1, Color(1, 0.2, 0.05, 0))
+	trail.color_ramp = grad
+	p.add_child(trail)
+	p.turn_rate = 6.0
+	p.radius = 0.4
+	return p
+
+
+func _process(delta: float) -> void:
+	prev_position = global_position
+	if homing_target != null:
+		if is_instance_valid(homing_target) and homing_target.is_inside_tree():
+			var want := (homing_target.global_position - global_position).normalized() * velocity.length()
+			velocity = velocity.lerp(want, clampf(turn_rate * delta, 0.0, 1.0))
+		else:
+			homing_target = null
+	global_position += velocity * delta
+	if velocity.length_squared() > 0.01:
+		look_at(global_position + velocity, Vector3.UP)
+	life -= delta
+	if life <= 0.0:
+		queue_free()
+
+
+## Distance minimale entre le trajet de cette frame et un point.
+func segment_distance(point: Vector3) -> float:
+	var a := prev_position
+	var b := global_position
+	var ab := b - a
+	var l2 := ab.length_squared()
+	if l2 < 0.0001:
+		return a.distance_to(point)
+	var t := clampf((point - a).dot(ab) / l2, 0.0, 1.0)
+	return (a + ab * t).distance_to(point)
