@@ -1,9 +1,13 @@
 class_name Hud
 extends CanvasLayer
-## Interface : score, vies, bouclier, jauge de super tir, messages,
-## et boutons tactiles sur téléphone.
+## Interface : score, crédits, vies, bouclier, jauge de super tir, messages,
+## boutique entre les secteurs et boutons tactiles sur téléphone.
 
 signal super_pressed
+signal shop_clicked(index: int)
+
+const GOLD := Color(1.0, 0.82, 0.3)
+const CYAN := Color(0.35, 0.85, 1.0)
 
 var score_label: Label
 var info_label: Label
@@ -14,8 +18,17 @@ var super_bar: ProgressBar
 var super_label: Label
 var boss_bar: ProgressBar
 var super_button: Button
+var credits_label: Label
 var _flash: ColorRect
 var _msg_time := 0.0
+var _shop: PanelContainer
+var _shop_title: Label
+var _shop_credits: Label
+var _shop_desc: Label
+var _shop_list: VBoxContainer
+var _shop_rows: Array[Button] = []
+var _row_style: StyleBoxFlat
+var _row_sel_style: StyleBoxFlat
 
 
 func _ready() -> void:
@@ -32,6 +45,8 @@ func _ready() -> void:
 
 	score_label = _label(root, 44, Color(1, 1, 1))
 	score_label.position = Vector2(40, 24)
+	credits_label = _label(root, 28, GOLD)
+	credits_label.position = Vector2(42, 84)
 	info_label = _label(root, 30, Color(0.7, 0.85, 1.0))
 	_place(info_label, Vector4(1, 0, 1, 0), Vector4(-960, 28, -40, 88))
 	info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -65,6 +80,111 @@ func _ready() -> void:
 	super_button.visible = DisplayServer.is_touchscreen_available() and OS.has_feature("mobile")
 	super_button.button_down.connect(func(): super_pressed.emit())
 	root.add_child(super_button)
+	_make_shop(root)
+
+
+# ------------------------------------------------------------------ boutique
+func _make_shop(root: Control) -> void:
+	_shop = PanelContainer.new()
+	_place(_shop, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-560, -400, 560, 420))
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.02, 0.04, 0.09, 0.86)
+	bg.border_color = Color(CYAN.r, CYAN.g, CYAN.b, 0.8)
+	bg.set_border_width_all(3)
+	bg.set_corner_radius_all(14)
+	bg.set_content_margin_all(28)
+	bg.shadow_color = Color(0.2, 0.6, 1.0, 0.25)
+	bg.shadow_size = 24
+	_shop.add_theme_stylebox_override("panel", bg)
+	_shop.visible = false
+	root.add_child(_shop)
+
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 10)
+	_shop.add_child(col)
+	_shop_title = _label(col, 52, Color(1, 0.95, 0.85))
+	_shop_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_shop_credits = _label(col, 34, GOLD)
+	_shop_credits.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_shop_list = VBoxContainer.new()
+	_shop_list.add_theme_constant_override("separation", 6)
+	_shop_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(_shop_list)
+	_shop_desc = _label(col, 24, Color(0.75, 0.85, 1.0))
+	_shop_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_shop_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var help := _label(col, 20, Color(0.6, 0.65, 0.75))
+	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	help.text = "Toucher un article pour l'acheter" if super_button.visible else "Haut / Bas : choisir   Espace / A : acheter   Échap : continuer"
+
+	_row_style = StyleBoxFlat.new()
+	_row_style.bg_color = Color(0.08, 0.12, 0.2, 0.6)
+	_row_style.set_corner_radius_all(8)
+	_row_style.set_content_margin_all(10)
+	_row_sel_style = _row_style.duplicate()
+	_row_sel_style.bg_color = Color(0.1, 0.35, 0.6, 0.85)
+	_row_sel_style.border_color = CYAN
+	_row_sel_style.set_border_width_all(2)
+
+
+func open_shop(title: String) -> void:
+	_shop_title.text = title
+	_shop.visible = true
+	message("", "", 0.01)
+
+
+func close_shop() -> void:
+	_shop.visible = false
+
+
+func is_shop_open() -> bool:
+	return _shop.visible
+
+
+## rows : [{name, price, owned, ok}] ; ok = achetable maintenant.
+func set_shop(rows: Array, selected: int, credits: int, desc: String) -> void:
+	_shop_credits.text = "CRÉDITS : %d" % credits
+	_shop_desc.text = desc
+	while _shop_rows.size() < rows.size():
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(0, 58)
+		for st in ["normal", "hover", "pressed", "disabled"]:
+			b.add_theme_stylebox_override(st, _row_style)
+		var h := HBoxContainer.new()
+		h.set_anchors_preset(Control.PRESET_FULL_RECT)
+		h.offset_left = 18
+		h.offset_right = -18
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(h)
+		var n := _label(h, 30, Color(1, 1, 1))
+		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var o := _label(h, 24, Color(0.7, 0.8, 0.9))
+		o.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		o.custom_minimum_size = Vector2(150, 0)
+		var pr := _label(h, 30, GOLD)
+		pr.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		pr.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		pr.custom_minimum_size = Vector2(170, 0)
+		var idx := _shop_rows.size()
+		b.pressed.connect(func(): shop_clicked.emit(idx))
+		_shop_list.add_child(b)
+		_shop_rows.append(b)
+	for i in _shop_rows.size():
+		var b := _shop_rows[i]
+		b.visible = i < rows.size()
+		if not b.visible:
+			continue
+		var r: Dictionary = rows[i]
+		var h := b.get_child(0)
+		(h.get_child(0) as Label).text = ("> " if i == selected else "   ") + r["name"]
+		(h.get_child(1) as Label).text = r["owned"]
+		(h.get_child(2) as Label).text = r["price"]
+		b.modulate = Color(1, 1, 1) if r["ok"] else Color(0.55, 0.55, 0.6)
+		var st := _row_sel_style if i == selected else _row_style
+		b.add_theme_stylebox_override("normal", st)
+		b.add_theme_stylebox_override("hover", st)
 
 
 ## Ancre un contrôle : anchors = (gauche, haut, droite, bas), offsets en pixels.
@@ -128,9 +248,11 @@ func flash(strength: float = 0.6, color: Color = Color(1, 1, 1)) -> void:
 	_flash.color = Color(color.r, color.g, color.b, strength)
 
 
-func update_stats(score: int, lives: int, wave: int, weapon: int, shield: float, super_charge: float) -> void:
+func update_stats(score: int, credits: int, lives: int, sector: int, wave: int, weapon: int, shield: float, max_shield: float, super_charge: float) -> void:
 	score_label.text = "%08d" % score
-	info_label.text = "SECTEUR %d   VAGUE %d   ARME %d   VIES %d" % [int((wave - 1) / 6) + 1, wave, weapon, lives]
+	credits_label.text = "CRÉDITS %d" % credits
+	info_label.text = "SECTEUR %d   VAGUE %d   ARME %d   VIES %d" % [sector, wave, weapon, lives]
+	shield_bar.max_value = max_shield
 	shield_bar.value = shield
 	super_bar.value = super_charge
 	if super_charge >= 100.0:

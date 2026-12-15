@@ -204,6 +204,37 @@ def start():
     return arpeggio([72, 79, 84], 0.06, "square", 9.0, 0.4)
 
 
+def coin():
+    """Cristal ramassé : double bip aigu façon borne d'arcade."""
+    n = int(0.16 * RATE)
+    s = np.zeros(n)
+    for i, note in enumerate([88, 95]):
+        m = int(0.1 * RATE)
+        add_at(s, i * 0.045, pulse(midi(note), m, 0.25) * env_exp(m, 30.0))
+    return s
+
+
+def buy():
+    """Achat validé : arpège montant brillant."""
+    return arpeggio([67, 71, 74, 79, 83, 86], 0.045, "square", 9.0, 0.5)
+
+
+def deny():
+    """Pas assez de crédits : buzz grave en deux coups."""
+    n = int(0.3 * RATE)
+    s = np.zeros(n)
+    for i in range(2):
+        m = int(0.11 * RATE)
+        add_at(s, i * 0.14, pulse(midi(40), m, 0.5) * env_adsr(m, 0.005, 0.02, 0.8, 0.03))
+    return filt(s, "lp", 2500)
+
+
+def menu():
+    """Déplacement dans un menu : petit tic."""
+    m = int(0.05 * RATE)
+    return pulse(midi(84), m, 0.5) * env_exp(m, 60.0)
+
+
 def engine_loop():
     """Ronronnement du réacteur, bouclable sans coupure (2 s exactement)."""
     n = 2 * RATE
@@ -242,5 +273,9 @@ if __name__ == "__main__":
     out("wave_start", wave_start())
     out("game_over", game_over())
     out("start", start())
+    out("coin", coin(), 0.7)
+    out("buy", buy())
+    out("deny", deny(), 0.7)
+    out("menu", menu(), 0.6)
     out("engine", engine_loop(), 0.7, fade=False)
     print("bruitages : ok")

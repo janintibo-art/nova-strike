@@ -7,6 +7,19 @@ const BEAM_SHADER := preload("res://shaders/beam.gdshader")
 const SPAWN_Z := -230.0
 const MAX_WEAPON := 5
 const SUPER_GAIN := {"drone": 4.0, "interceptor": 7.0, "cruiser": 30.0, "asteroid": 3.0, "boss": 0.0}
+## Crédits lâchés : [nombre de cristaux, valeur de chacun].
+const CREDIT_DROP := {"drone": [1, 10], "interceptor": [2, 15], "cruiser": [6, 20], "asteroid": [1, 5], "boss": [20, 50]}
+## Articles de la boutique : id, nom, description, prix de base, maximum.
+const SHOP := [
+	{"id": "arme", "name": "ARME +1", "desc": "Monte d'un niveau de tir (5 au maximum).", "price": 600},
+	{"id": "cadence", "name": "CADENCE DE TIR", "desc": "Tire 15 % plus vite à chaque niveau (2 niveaux).", "price": 900},
+	{"id": "option", "name": "OPTION LATÉRALE", "desc": "Un satellite vole à côté de toi et tire avec toi (2 au maximum).", "price": 1200},
+	{"id": "blindage", "name": "BLINDAGE", "desc": "Bouclier maximum +25 % (2 niveaux).", "price": 1000},
+	{"id": "reparation", "name": "RÉPARATION", "desc": "Remet le bouclier au maximum.", "price": 250},
+	{"id": "vie", "name": "VIE SUPPLÉMENTAIRE", "desc": "Une vie de plus.", "price": 2000},
+	{"id": "super", "name": "SUPER TIR CHARGÉ", "desc": "Le super tir est prêt dès le prochain secteur.", "price": 500},
+	{"id": "sortir", "name": "CONTINUER", "desc": "Quitter la boutique et sauter vers le secteur suivant.", "price": 0},
+]
 
 var state := "title"
 var score := 0
@@ -14,6 +27,12 @@ var lives := 3
 var shield := 100.0
 var weapon_level := 1
 var super_charge := 0.0
+var credits := 0
+var max_shield := 100.0
+var fire_rate_lv := 0
+var armor_lv := 0
+var options: Array[Node3D] = []
+var shown_sector := 1
 var wave := 0
 var difficulty := 1.0
 
@@ -45,6 +64,11 @@ var _new_record := false
 var _touch_active := false
 var _touch_target := Vector2.ZERO
 var _is_touch := false
+var _idle := 0.0
+var _shop_wave := -1
+var _shop_sel := 0
+var _shop_stick := 0.0
+var _xr_trigger_held := false
 
 # VR
 var xr_active := false
@@ -61,6 +85,7 @@ var _capture_clock := 0.0
 var _capture_idx := 0
 var _capture_super_at := -1.0
 var _capture_warp_at := -1.0
+var _capture_shop_at := -1.0
 
 
 func _ready() -> void:
@@ -85,6 +110,7 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.super_pressed.connect(_try_super)
+	hud.shop_clicked.connect(_shop_click)
 
 	_setup_view()
 	_parse_args()
@@ -162,6 +188,8 @@ func _parse_args() -> void:
 			_capture_super_at = float(arg.substr(11))
 		elif arg.begins_with("--warp-at="):
 			_capture_warp_at = float(arg.substr(10))
+		elif arg.begins_with("--shop-at="):
+			_capture_shop_at = float(arg.substr(10))
 	if capture_dir != "" and capture_times.is_empty():
 		capture_times = [3.0, 7.0, 11.0]
 
@@ -276,6 +304,16 @@ func _start_game() -> void:
 	shield = 100.0
 	weapon_level = 1
 	super_charge = 0.0
+	credits = 0
+	max_shield = 100.0
+	fire_rate_lv = 0
+	armor_lv = 0
+	for o in options:
+		o.queue_free()
+	options.clear()
+	_shop_wave = -1
+	hud.close_shop()
+	shown_sector = _sector_of(wave + 1) + 1
 	difficulty = 1.0 + floor(maxf(wave, 0) / 6.0) * 0.6
 	for e in enemies:
 		e.queue_free()
@@ -374,6 +412,7 @@ func _next_wave() -> void:
 ## Saut hyperespace vers un nouveau secteur : la poussière s'étire, flash, nouveau décor.
 func _warp_to(sec: int) -> void:
 	var info: Dictionary = SpaceEnv.SECTORS[sec % SpaceEnv.SECTORS.size()]
+	shown_sector = sec + 1
 	hud.message("SECTEUR %d" % (sec + 1), info["name"], 3.5)
 	audio.play_ui("wave_start", -2.0, 0.7)
 	var tw := create_tween()
@@ -397,7 +436,16 @@ func _update_waves(delta: float) -> void:
 	while not _spawn_queue.is_empty() and _spawn_queue[0][0] <= _wave_clock:
 		var s: Array = _spawn_queue.pop_front()
 		_spawn_enemy(s[1], Vector3(s[2].x, s[2].y, SPAWN_Z), s[3], s[4])
+	if _spawn_queue.is_empty() and enemies.is_empty():
+		_idle += delta
+	else:
+		_idle = 0.0
 	if _spawn_queue.is_empty() and enemies.is_empty() and _wave_clock > 3.0:
+		# Après un boss : on laisse le temps de ramasser les cristaux, puis boutique.
+		if wave % 6 == 0 and _shop_wave != wave:
+			if _idle > 6.0 or (_idle > 2.5 and not _has_gems()):
+				_open_shop()
+			return
 		_next_wave()
 
 
@@ -441,6 +489,8 @@ func _player_fire() -> void:
 	if lv >= 5:
 		for a in [-0.3, 0.3]:
 			_add_shot(player.muzzle(0), Vector3(sin(a), 0.05, -cos(a)) * 130.0, 1.0, Color(1.0, 0.8, 0.3))
+	for o in options:
+		_add_shot(o.position + Vector3(0, 0, -0.8), Vector3(0, 0, -150), 0.8, Color(1.0, 0.75, 0.3))
 	var muzzle := player.muzzle(0)
 	audio.play_at("laser", muzzle, -10.0, 1.0 + lv * 0.02)
 	if lv >= 2 and _volley % 2 == 0:
@@ -649,7 +699,10 @@ func _collisions() -> void:
 
 	for u in powerups.duplicate():
 		var d: float = u.global_position.distance_to(pr)
-		if d < 6.0 and absf(u.position.z - pr.z) < 8.0:
+		if u.kind == "C" and u.age > 0.45:
+			# Les cristaux filent tout seuls vers le vaisseau.
+			u.position = u.position.move_toward(pr, (30.0 + u.age * 40.0) * get_process_delta_time())
+		elif d < 6.0 and absf(u.position.z - pr.z) < 8.0:
 			u.position = u.position.move_toward(pr, 0.6)
 		if d < u.radius + player.radius:
 			_collect(u)
@@ -698,6 +751,14 @@ func _kill_enemy(e: Enemy, give_points: bool = true) -> void:
 		var drop_chance := 0.12
 		if e.kind == "cruiser":
 			drop_chance = 1.0
+		var drop: Array = CREDIT_DROP[e.kind]
+		for i in drop[0]:
+			if e.kind == "asteroid" and randf() < 0.5:
+				continue
+			var g := PowerUp.new()
+			g.setup_gem(e.position + Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * minf(e.radius, 4.0), drop[1])
+			actors.add_child(g)
+			powerups.append(g)
 		if randf() < drop_chance:
 			var kinds := ["W", "W", "S", "N"]
 			var u := PowerUp.new()
@@ -718,12 +779,17 @@ func _kill_enemy(e: Enemy, give_points: bool = true) -> void:
 
 func _collect(u: PowerUp) -> void:
 	powerups.erase(u)
+	if u.kind == "C":
+		credits += u.value
+		audio.play_ui("coin", -12.0, randf_range(0.97, 1.05))
+		u.queue_free()
+		return
 	match u.kind:
 		"W":
 			weapon_level = mini(MAX_WEAPON, weapon_level + 1)
 			hud.message("", "ARME NIVEAU %d" % weapon_level, 1.2)
 		"S":
-			shield = 100.0
+			shield = max_shield
 			hud.message("", "BOUCLIER RECHARGÉ", 1.2)
 		"N":
 			super_charge = minf(100.0, super_charge + 50.0)
@@ -751,7 +817,7 @@ func _damage_player(amount: float) -> void:
 		if lives <= 0:
 			_game_over()
 			return
-		shield = 100.0
+		shield = max_shield
 		weapon_level = maxi(1, weapon_level - 1)
 		player.invulnerable = 2.5
 		player.position = Vector3(0, -1.0, 0)
@@ -762,6 +828,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		_is_touch = true
 		if event.pressed:
+			if state == "shop":
+				return
 			if state != "play":
 				_start_from_menu()
 				return
@@ -783,8 +851,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				hud.message("PAUSE", "Échap pour reprendre", 99999.0)
 			else:
 				hud.message("", "", 0.1)
+		elif state == "shop":
+			_close_shop()
 		elif state == "title" and event is InputEventKey:
 			get_tree().quit()
+	elif state == "shop":
+		return
 	elif event.is_action_pressed("start") and state != "play":
 		_start_from_menu()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
@@ -828,6 +900,12 @@ func _process(delta: float) -> void:
 	if get_tree().paused:
 		return
 	_update_camera(delta)
+	if state == "shop":
+		_update_shop(delta)
+		_update_options(delta)
+		_update_hud()
+		_update_capture(delta)
+		return
 	if xr_active and state != "play":
 		if _xr_buttons().x == 1:
 			_start_from_menu()
@@ -857,9 +935,10 @@ func _process(delta: float) -> void:
 
 	_fire_cooldown -= delta
 	if fire and _fire_cooldown <= 0.0:
-		_fire_cooldown = 0.09 if weapon_level >= 5 else 0.12
+		_fire_cooldown = (0.09 if weapon_level >= 5 else 0.12) * (1.0 - 0.15 * fire_rate_lv)
 		_player_fire()
 
+	_update_options(delta)
 	_update_beam(delta)
 	_collisions()
 	var ready := super_charge >= 100.0
@@ -892,12 +971,14 @@ func _update_camera(delta: float) -> void:
 
 
 func _update_hud() -> void:
-	hud.update_stats(score, lives, maxi(wave, 1), weapon_level, maxf(shield, 0.0), super_charge)
+	hud.update_stats(score, credits, lives, shown_sector, maxi(wave, 1), weapon_level, maxf(shield, 0.0), max_shield, super_charge)
 	if boss != null and is_instance_valid(boss):
 		hud.boss_bar.value = boss.hp / boss.max_hp * 100.0
 	if _xr_hud != null:
 		_xr_hud.text = "%08d   VIES %d   BOUCLIER %d%%   SUPER %d%%" % [score, lives, int(shield), int(super_charge)]
-		if state != "play":
+		if state == "shop":
+			_xr_hud.text = _shop_text()
+		elif state != "play":
 			_xr_hud.text = hud.center_label.text + "\n" + hud.sub_label.text
 
 
@@ -911,6 +992,20 @@ func _autopilot(delta: float) -> void:
 	if _capture_warp_at >= 0.0 and _capture_clock >= _capture_warp_at:
 		_capture_warp_at = -1.0
 		_warp_to(env.sector + 1)
+	if _capture_shop_at >= 0.0 and _capture_clock >= _capture_shop_at:
+		_capture_shop_at = -1.0
+		credits = 2750
+		for e in enemies:
+			e.queue_free()
+		enemies.clear()
+		_spawn_queue.clear()
+		boss = null
+		hud.boss_bar.visible = false
+		_open_shop()
+		# Démonstration : on achète une option latérale puis on se place sur le blindage.
+		get_tree().create_timer(1.0).timeout.connect(func(): _shop_move(2); _shop_buy())
+		get_tree().create_timer(1.6).timeout.connect(func(): _shop_move(1))
+		get_tree().create_timer(2.2).timeout.connect(func(): _shop_buy(); _shop_move(4); _shop_buy())
 	if _capture_super_at >= 0.0 and _capture_clock >= _capture_super_at:
 		_capture_super_at = -1.0
 		super_charge = 100.0
@@ -930,3 +1025,216 @@ func _update_capture(delta: float) -> void:
 		print("capture: ", path)
 		if _capture_idx >= capture_times.size():
 			get_tree().quit()
+
+
+# ------------------------------------------------------------------ boutique
+func _has_gems() -> bool:
+	for u in powerups:
+		if is_instance_valid(u) and u.kind == "C":
+			return true
+	return false
+
+
+func _open_shop() -> void:
+	state = "shop"
+	_shop_wave = wave
+	_shop_sel = 0
+	_xr_trigger_held = true
+	beam.visible = false
+	beam_time = 0.0
+	_beam_sound.stop()
+	for u in powerups:
+		if is_instance_valid(u):
+			u.queue_free()
+	powerups.clear()
+	for p in enemy_shots:
+		if is_instance_valid(p):
+			p.queue_free()
+	enemy_shots.clear()
+	hud.open_shop("BOUTIQUE  -  SECTEUR %d TERMINÉ" % shown_sector)
+	audio.music("titre", 2.0)
+	audio.play_ui("powerup", -4.0)
+	_refresh_shop()
+
+
+func _close_shop() -> void:
+	hud.close_shop()
+	state = "play"
+	_fire_cooldown = 0.4
+	_idle = 0.0
+	audio.play_ui("start", -4.0)
+	_next_wave()
+
+
+func _shop_level(id: String) -> Array:
+	# [niveau actuel, maximum] pour chaque article
+	match id:
+		"arme": return [weapon_level, MAX_WEAPON]
+		"cadence": return [fire_rate_lv, 2]
+		"option": return [options.size(), 2]
+		"blindage": return [armor_lv, 2]
+		"vie": return [lives, 9]
+	return [0, 1]
+
+
+func _shop_price(item: Dictionary) -> int:
+	var lv: Array = _shop_level(item["id"])
+	match item["id"]:
+		"arme": return item["price"] + 300 * (lv[0] - 1)
+		"cadence", "option", "blindage": return item["price"] + item["price"] / 2 * lv[0]
+	return item["price"]
+
+
+func _shop_available(item: Dictionary) -> bool:
+	var id: String = item["id"]
+	match id:
+		"reparation": return shield < max_shield
+		"super": return super_charge < 100.0
+		"sortir": return true
+	var lv: Array = _shop_level(id)
+	return lv[0] < lv[1]
+
+
+func _shop_rows() -> Array:
+	var rows := []
+	for item in SHOP:
+		var id: String = item["id"]
+		var avail := _shop_available(item)
+		var price := _shop_price(item)
+		var owned := ""
+		if id in ["arme", "cadence", "option", "blindage"]:
+			var lv: Array = _shop_level(id)
+			owned = "%d / %d" % [lv[0], lv[1]]
+		elif id == "vie":
+			owned = "x%d" % lives
+		elif id == "reparation":
+			owned = "%d %%" % int(shield / max_shield * 100.0)
+		var ptxt := "" if id == "sortir" else ("%d" % price if avail else "MAX")
+		rows.append({"name": item["name"], "owned": owned, "price": ptxt, "ok": avail and (id == "sortir" or credits >= price)})
+	return rows
+
+
+func _refresh_shop() -> void:
+	var item: Dictionary = SHOP[_shop_sel]
+	var desc: String = item["desc"]
+	if item["id"] == "sortir":
+		desc = "Quitter la boutique et sauter vers le secteur %d." % (shown_sector + 1)
+	hud.set_shop(_shop_rows(), _shop_sel, credits, desc)
+
+
+func _shop_text() -> String:
+	var lines := ["BOUTIQUE   CRÉDITS %d" % credits]
+	var rows := _shop_rows()
+	for i in rows.size():
+		lines.append(("> " if i == _shop_sel else "  ") + rows[i]["name"] + "  " + rows[i]["price"])
+	return "\n".join(lines)
+
+
+func _shop_move(step: int) -> void:
+	_shop_sel = wrapi(_shop_sel + step, 0, SHOP.size())
+	audio.play_ui("menu", -10.0)
+	_refresh_shop()
+
+
+func _shop_click(index: int) -> void:
+	if state != "shop":
+		return
+	_shop_sel = index
+	_shop_buy()
+
+
+func _shop_buy() -> void:
+	var item: Dictionary = SHOP[_shop_sel]
+	var id: String = item["id"]
+	if id == "sortir":
+		_close_shop()
+		return
+	var price := _shop_price(item)
+	if not _shop_available(item) or credits < price:
+		audio.play_ui("deny", -6.0)
+		_refresh_shop()
+		return
+	credits -= price
+	match id:
+		"arme": weapon_level += 1
+		"cadence": fire_rate_lv += 1
+		"option": _add_option()
+		"blindage":
+			armor_lv += 1
+			max_shield = 100.0 + 25.0 * armor_lv
+			shield = minf(max_shield, shield + 25.0)
+		"reparation": shield = max_shield
+		"vie": lives += 1
+		"super": super_charge = 100.0
+	audio.play_ui("buy", -4.0)
+	hud.flash(0.25, Color(1.0, 0.85, 0.4))
+	_refresh_shop()
+
+
+func _update_shop(delta: float) -> void:
+	player.position = player.position.lerp(Vector3(0, -1.0 + sin(Time.get_ticks_msec() * 0.001) * 0.4, 0), clampf(delta * 2.0, 0.0, 1.0))
+	if capture_dir != "":
+		return
+	if Input.is_action_just_pressed("move_up"):
+		_shop_move(-1)
+	elif Input.is_action_just_pressed("move_down"):
+		_shop_move(1)
+	if Input.is_action_just_pressed("fire") or Input.is_action_just_pressed("start"):
+		_shop_buy()
+	if xr_active:
+		# Stick des manettes : un cran par mouvement ; gâchette pour acheter.
+		var v := _input_vector()
+		_shop_stick -= delta
+		if absf(v.y) > 0.6 and _shop_stick <= 0.0:
+			_shop_move(-1 if v.y > 0.0 else 1)
+			_shop_stick = 0.3
+		elif absf(v.y) < 0.3:
+			_shop_stick = 0.0
+		var b := _xr_buttons()
+		if b.x == 1 and not _xr_trigger_held:
+			_shop_buy()
+		_xr_trigger_held = b.x == 1
+
+
+# ------------------------------------------------------------------ options latérales
+func _add_option() -> void:
+	var o := Node3D.new()
+	var core := MeshInstance3D.new()
+	var cm := SphereMesh.new()
+	cm.radius = 0.38
+	cm.height = 0.76
+	core.mesh = cm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.25, 0.2, 0.15)
+	mat.metallic = 0.9
+	mat.roughness = 0.2
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.6, 0.2)
+	mat.emission_energy_multiplier = 2.0
+	core.material_override = mat
+	o.add_child(core)
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.55
+	tm.outer_radius = 0.66
+	ring.mesh = tm
+	ring.material_override = Res.glow_mat(Color(1.0, 0.7, 0.3), 3.0)
+	ring.name = "Anneau"
+	o.add_child(ring)
+	var side := -1.0 if options.size() == 0 else 1.0
+	o.set_meta("side", side)
+	o.position = player.position + Vector3(3.0 * side, -0.3, 0.6)
+	actors.add_child(o)
+	options.append(o)
+
+
+func _update_options(delta: float) -> void:
+	var t := Time.get_ticks_msec() * 0.001
+	for o in options:
+		var side: float = o.get_meta("side")
+		var goal := player.position + Vector3(3.0 * side, -0.3 + sin(t * 2.0 + side) * 0.35, 0.6)
+		o.position = o.position.lerp(goal, clampf(delta * 8.0, 0.0, 1.0))
+		o.visible = player.visible
+		var ring := o.get_node("Anneau") as Node3D
+		ring.rotation.x += delta * 3.0
+		ring.rotation.y += delta * 2.0

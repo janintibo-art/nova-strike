@@ -1,16 +1,41 @@
 class_name PowerUp
 extends Node3D
-## Bonus lâché par les ennemis : W = arme, S = bouclier, N = super tir.
+## Bonus lâché par les ennemis : W = arme, S = bouclier, N = super tir,
+## C = cristal de crédits (dépensés à la boutique entre les secteurs).
 
 const COLORS := {
 	"W": Color(0.3, 0.7, 1.0),
 	"S": Color(0.3, 1.0, 0.45),
 	"N": Color(1.0, 0.75, 0.2),
+	"C": Color(1.0, 0.82, 0.25),
 }
 
 var kind := "W"
 var radius := 1.4
+var value := 0
+var age := 0.0
+var drift := Vector3.ZERO
 var _ring: MeshInstance3D
+
+
+## Cristal de crédits : petit losange doré, sans lumière (il peut y en avoir beaucoup).
+func setup_gem(pos: Vector3, p_value: int) -> void:
+	kind = "C"
+	value = p_value
+	position = pos
+	radius = 0.8
+	drift = Vector3(randf_range(-1, 1), randf_range(-0.6, 1), randf_range(-0.5, 0.5)).normalized() * randf_range(4.0, 9.0)
+	var gem := MeshInstance3D.new()
+	var gm := SphereMesh.new()
+	gm.radial_segments = 4
+	gm.rings = 1
+	var big := p_value >= 50
+	gm.radius = 0.6 if big else 0.42
+	gm.height = gm.radius * 2.6
+	gem.mesh = gm
+	gem.material_override = Res.glow_mat(COLORS["C"] if not big else Color(0.4, 1.0, 0.9), 3.0)
+	add_child(gem)
+	_ring = gem
 
 
 func setup(p_kind: String, pos: Vector3) -> void:
@@ -60,6 +85,15 @@ func setup(p_kind: String, pos: Vector3) -> void:
 
 
 func _process(delta: float) -> void:
+	age += delta
+	if kind == "C":
+		position += drift * delta
+		drift = drift.lerp(Vector3.ZERO, clampf(delta * 3.0, 0.0, 1.0))
+		position.z += 8.0 * delta
+		_ring.rotation.y += delta * 5.0
+		if position.z > 20.0:
+			queue_free()
+		return
 	position.z += 12.0 * delta
 	_ring.rotation.x += delta * 2.5
 	_ring.rotation.y += delta * 1.7
