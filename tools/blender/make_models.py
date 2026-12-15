@@ -523,6 +523,92 @@ def make_world_props():
     export("monde_colonne")
 
 
+# ---------------------------------------------------------------- créatures et boss d'Élysion
+def make_elysion_creatures():
+    # Raie volante : grandes ailes plates, queue fine, points lumineux.
+    reset()
+    skin = material("peau_raie", (0.12, 0.28, 0.36), 0.2, 0.5)
+    belly = material("ventre_raie", (0.6, 0.75, 0.8), 0.1, 0.5)
+    glow = material("points_raie", (0.3, 1.0, 0.9), 0.0, 0.4, (0.2, 1.0, 0.85), 8.0)
+    wing = wedge("aile", [(0.0, 1.6), (1.2, 1.0), (3.2, -0.2), (2.8, -0.7), (1.0, -0.6), (0.0, -1.0)], 0.25, skin)
+    mirror_x(wing)
+    sphere("corps", (0, 0, 0.05), 0.7, belly, scale=(0.8, 1.6, 0.35))
+    cone("queue", (0, -2.2, 0), 0.12, 0.0, 2.4, skin, rot=(math.pi / 2, 0, 0), verts=6)
+    for side in (-1, 1):
+        sphere("oeil%d" % side, (0.35 * side, 1.0, 0.15), 0.12, glow)
+        for k in range(3):
+            sphere("point%d_%d" % (side, k), ((1.0 + k * 0.6) * side, 0.3 - k * 0.25, 0.14), 0.08, glow)
+    export("enemy_raie")
+
+    # Sauteur : poisson cuirassé qui jaillit de la mer.
+    reset()
+    scale_m = material("ecailles_sauteur", (0.35, 0.15, 0.4), 0.6, 0.35)
+    fin = material("nageoires", (0.9, 0.35, 0.6), 0.2, 0.4)
+    glow = material("lueur_sauteur", (1.0, 0.85, 0.3), 0.0, 0.3, (1.0, 0.8, 0.2), 10.0)
+    sphere("corps", (0, 0, 0), 1.0, scale_m, scale=(0.7, 1.8, 0.8))
+    cone("bouche", (0, 1.9, -0.1), 0.45, 0.15, 0.6, scale_m, rot=(-math.pi / 2, 0, 0), verts=8)
+    sphere("gorge", (0, 2.2, -0.1), 0.18, glow)
+    for side in (-1, 1):
+        sphere("oeil%d" % side, (0.45 * side, 1.2, 0.35), 0.16, glow)
+        f = wedge("nageoire%d" % side, [(0.5 * side, 0.6), (1.6 * side, -0.4), (0.6 * side, -0.3)], 0.08, fin)
+    wedge("dorsale", [(0.0, 0.9), (0.0, -1.2), (0.05, -1.2), (0.05, 0.9)], 0.05, fin)
+    dor = bpy.context.active_object
+    cone("queue", (0, -2.0, 0), 0.6, 0.0, 1.2, fin, rot=(math.pi / 2, 0, 0), verts=4, smooth=False)
+    export("enemy_sauteur")
+
+
+def make_kraken():
+    reset()
+    skin = material("peau_kraken", (0.16, 0.08, 0.22), 0.3, 0.45)
+    belly = material("ventouses", (0.55, 0.3, 0.4), 0.2, 0.5)
+    eye = material("oeil_kraken", (1.0, 0.7, 0.2), 0.0, 0.2, (1.0, 0.6, 0.1), 14.0)
+    spots = material("taches_kraken", (0.2, 1.0, 0.8), 0.0, 0.4, (0.15, 1.0, 0.75), 6.0)
+    # Tête-manteau, tournée vers le joueur (+Y).
+    sphere("manteau", (0, -1.0, 4.0), 3.6, skin, scale=(1.0, 0.9, 1.5))
+    sphere("visage", (0, 1.2, 0.5), 3.0, skin, scale=(1.15, 0.8, 0.9))
+    for side in (-1, 1):
+        sphere("oeil%d" % side, (1.5 * side, 3.2, 1.1), 0.75, eye)
+        cyl("paupiere%d" % side, (1.5 * side, 3.0, 1.1), 0.9, 0.3, skin, rot=(math.pi / 2, 0, 0), verts=12)
+    for k in range(10):
+        a = k * 0.63
+        sphere("tache%d" % k, (math.cos(a) * 2.6, 0.8 + math.sin(k) * 0.5, 4.0 + math.sin(a) * 2.8), 0.25, spots)
+    # Huit tentacules en étoile autour de la tête, chacune accrochée à un pivot qui ondule en jeu.
+    for t in range(8):
+        a = t * math.pi / 4 + math.pi / 8
+        piv = bpy.data.objects.new("tentacule%d" % t, None)
+        bpy.context.collection.objects.link(piv)
+        piv.location = (math.cos(a) * 2.2, 1.6, math.sin(a) * 2.2)
+        for i in range(15):
+            r = 1.35 - i * 0.075
+            d = 1.2 + i * 0.8
+            curl = 0.018 * i * i
+            x = math.cos(a + curl * 0.15) * d
+            z = math.sin(a + curl * 0.15) * d
+            seg = sphere("tentacule%d_%d" % (t, i), (x, 0.06 * i, z), r, skin if i % 3 else belly, seg=12, rings=6)
+            seg.parent = piv
+        end_a = a + 0.018 * 225 * 0.15
+        tip = sphere("tentacule_bout%d" % t, (math.cos(end_a) * 13.6, 0.9, math.sin(end_a) * 13.6), 0.5, spots)
+        tip.parent = piv
+    export("boss_kraken")
+
+
+def make_island():
+    reset()
+    rock = material("roche_ile", (0.3, 0.2, 0.18), 0.0, 0.9)
+    grass = material("herbe_ile", (0.2, 0.55, 0.35), 0.0, 0.7, (0.05, 0.3, 0.15), 0.6)
+    water = material("cascade", (0.35, 0.6, 0.9), 0.0, 0.2, (0.3, 0.6, 1.0), 1.1)
+    crys = material("cristal_ile", (0.3, 0.6, 0.9), 0.3, 0.15, (0.2, 0.6, 1.0), 1.5)
+    cone("socle", (0, 0, -6), 14.0, 1.0, 16.0, rock, rot=(math.pi, 0, 0), verts=9, smooth=False)
+    cyl("plateau", (0, 0, 2.2), 14.0, 1.2, grass, verts=9, smooth=False)
+    for k in range(5):
+        a = k * 1.3
+        cone("pic%d" % k, (math.cos(a) * 6, math.sin(a) * 6, 5 + k), 1.6, 0.0, 6 + k * 1.5, crys, verts=6, smooth=False)
+    # Cascade qui tombe du bord.
+    cube("cascade", (12.5, 0, -16), (1.4, 0.4, 18.0), water)
+    cube("cascade2", (-9, 9, -12), (0.9, 0.3, 14.0), water)
+    export("monde_ile")
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     make_player()
@@ -539,3 +625,6 @@ if __name__ == "__main__":
     make_guardian()
     make_omega()
     make_world_props()
+    make_elysion_creatures()
+    make_kraken()
+    make_island()

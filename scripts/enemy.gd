@@ -13,6 +13,8 @@ const MODELS := {
 	"mine": preload("res://assets/models/enemy_mine.glb"),
 	"turret": preload("res://assets/models/enemy_turret.glb"),
 	"miniboss": preload("res://assets/models/enemy_guardian.glb"),
+	"raie": preload("res://assets/models/enemy_raie.glb"),
+	"sauteur": preload("res://assets/models/enemy_sauteur.glb"),
 }
 
 ## Un boss différent par secteur : modèle, échelle, inclinaison, pv, rayon, nom.
@@ -21,7 +23,12 @@ const BOSSES := [
 	{"model": preload("res://assets/models/boss_station.glb"), "scale": 1.35, "tilt": 0.0, "hp": 2200.0, "radius": 10.0, "name": "STATION ANNEAU"},
 	{"model": preload("res://assets/models/boss_leviathan.glb"), "scale": 1.3, "tilt": -50.0, "hp": 2800.0, "radius": 12.0, "name": "LÉVIATHAN"},
 	{"model": preload("res://assets/models/boss_omega.glb"), "scale": 1.6, "tilt": -12.0, "hp": 4200.0, "radius": 13.0, "name": "OMÉGA"},
+	{"model": preload("res://assets/models/boss_kraken.glb"), "scale": 1.5, "tilt": -8.0, "hp": 3600.0, "radius": 12.0, "name": "KRAKEN"},
 ]
+## Le boss d'Élysion (Kraken) : il sort de la mer.
+const KRAKEN := 4
+## Niveau de la mer d'Élysion (voir World.SEA_Y).
+const SEA_Y := -18.0
 ## Le boss final (Oméga) : index dans BOSSES.
 const FINAL := 3
 
@@ -37,6 +44,8 @@ const STATS := {
 	"mine": [3.0, 1.4, 50, 15.0, 1.3, 0.0],
 	"turret": [24.0, 3.0, 500, 16.0, 1.6, 1.4],
 	"miniboss": [600.0, 9.0, 5000, 14.0, 1.9, 0.8],
+	"raie": [6.0, 1.8, 300, 32.0, 1.4, 1.8],
+	"sauteur": [5.0, 1.8, 250, 24.0, 1.4, 0.0],
 }
 
 signal fire_requested(enemy: Enemy, kind: String)
@@ -71,6 +80,9 @@ var stage := 1
 var shielded := 0.0
 var _crown: Node3D
 var _tips: Array[Node3D] = []
+var _tentacles: Array[Node3D] = []
+var _splashed := false
+var _jump_fired := false
 
 
 func setup(p_kind: String, start: Vector3, p_pattern: int, p_phase: float, difficulty: float, p_variant: int = 0) -> void:
@@ -98,7 +110,7 @@ func setup(p_kind: String, start: Vector3, p_pattern: int, p_phase: float, diffi
 	add_child(pivot)
 	var tilt := Node3D.new()
 	pivot.add_child(tilt)
-	if kind in ["boss", "cruiser", "miniboss", "turret", "minelayer"]:
+	if kind in ["boss", "cruiser", "miniboss", "turret", "minelayer", "raie"]:
 		# Les gros vaisseaux s'inclinent pour montrer leur pont au joueur.
 		var tilt_deg := -35.0
 		if kind == "boss":
@@ -107,6 +119,8 @@ func setup(p_kind: String, start: Vector3, p_pattern: int, p_phase: float, diffi
 			tilt_deg = -25.0
 		elif kind == "minelayer":
 			tilt_deg = 50.0
+		elif kind == "raie":
+			tilt_deg = -55.0
 		tilt.rotation.x = deg_to_rad(tilt_deg)
 	var scene: PackedScene = BOSSES[variant]["model"] if kind == "boss" else MODELS[kind]
 	_model = scene.instantiate()
@@ -122,13 +136,21 @@ func setup(p_kind: String, start: Vector3, p_pattern: int, p_phase: float, diffi
 			var tip := _model.find_child("griffe_feu%d" % k, true, false)
 			if tip != null:
 				_tips.append(tip)
+	if kind == "boss" and variant == KRAKEN:
+		for k in 8:
+			var piv := _model.find_child("tentacule%d" % k, true, false)
+			if piv != null:
+				_tentacles.append(piv)
+			var tip := _model.find_child("tentacule_bout%d" % k, true, false)
+			if tip != null:
+				_tips.append(tip)
 	match kind:
 		"cruiser", "boss":
 			holds = true
 			hold_z = -36.0 if kind == "cruiser" else -52.0
 			hold_time = 14.0 if kind == "cruiser" else 9999.0
 			amp = Vector2(5.0, 1.5) if kind == "cruiser" else Vector2(8.0, 2.5)
-		"interceptor":
+		"interceptor", "raie":
 			holds = true
 			hold_z = randf_range(-38.0, -28.0)
 			hold_time = randf_range(5.0, 8.0)
@@ -154,6 +176,8 @@ func setup(p_kind: String, start: Vector3, p_pattern: int, p_phase: float, diffi
 			hold_z = -42.0
 			hold_time = 9999.0
 			amp = Vector2(6.0, 2.0)
+		"sauteur":
+			amp = Vector2(1.0, 0.0)
 		"mine":
 			_spin = Vector3(1.3, 0.9, 0.5)
 			amp = Vector2(0.4, 0.4)
@@ -193,10 +217,19 @@ func _process(delta: float) -> void:
 			z += speed * 1.8 * delta
 	else:
 		z += speed * delta
-		if kind == "interceptor" and player_ref != null:
+		if (kind == "interceptor" or kind == "raie") and player_ref != null:
 			# Plongée vers le joueur.
 			base = base.lerp(Vector2(player_ref.position.x, player_ref.position.y), delta * 0.8)
 	position = Vector3(base.x + off.x, base.y + off.y, z)
+	if kind == "sauteur":
+		_jump()
+	elif kind == "boss" and variant == KRAKEN:
+		# Le Kraken monte des profondeurs pendant ses premières secondes.
+		var rise := smoothstep(0.0, 6.0, age)
+		position.y = lerpf(SEA_Y - 40.0, position.y, rise)
+		if not _splashed and position.y > SEA_Y - 4.0:
+			_splashed = true
+			fire_requested.emit(self, "splash")
 
 	if kind == "mine":
 		_model.rotation += _spin * delta * 2.0
@@ -221,6 +254,14 @@ func _process(delta: float) -> void:
 		_model.rotation.z += delta * 0.6
 	elif kind == "boss" and variant == FINAL:
 		_omega(delta)
+	elif kind == "boss" and variant == KRAKEN:
+		for k in _tentacles.size():
+			_tentacles[k].rotation = Vector3(sin(age * 1.3 + k) * 0.25, cos(age * 0.9 + k * 1.7) * 0.2, sin(age * 1.1 + k * 0.8) * 0.3)
+		_model.rotation.z = sin(age * 0.4) * 0.08
+	elif kind == "raie":
+		# Les ailes battent lentement.
+		_model.rotation.z = sin(t * 2.0) * 0.35
+		_model.scale.x = _model.scale.y * (1.0 + sin(t * 3.0) * 0.12)
 	else:
 		_model.rotation.z = -cos(t * 1.6) * 0.35
 
@@ -280,6 +321,22 @@ func _omega(delta: float) -> void:
 		_set_flash(int(age * 10.0) % 2 == 0)
 		if shielded <= 0.0:
 			_set_flash(false)
+
+
+## Sauteur : jaillit de la mer en arc devant le joueur, tire au sommet, et replonge.
+func _jump() -> void:
+	var frac := clampf((position.z + 140.0) / 120.0, 0.0, 1.0)
+	position.y = SEA_Y - 4.0 + (base.y - SEA_Y + 10.0) * sin(PI * frac)
+	_model.rotation.x = lerpf(0.9, -0.9, frac)
+	if not _splashed and frac > 0.04:
+		_splashed = true
+		fire_requested.emit(self, "splash")
+	if not _jump_fired and frac > 0.5:
+		_jump_fired = true
+		fire_requested.emit(self, "sauteur")
+	if frac >= 1.0 and not detonated:
+		detonated = true
+		fire_requested.emit(self, "dive")
 
 
 ## Positions des bouts de griffes (canons) du boss final.

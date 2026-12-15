@@ -18,10 +18,11 @@ const CREDITS := [
 	["MERCI D'AVOIR JOUÉ !", ""],
 ]
 const SUPER_GAIN := {"drone": 4.0, "interceptor": 7.0, "cruiser": 30.0, "asteroid": 3.0, "boss": 0.0,
-	"kamikaze": 5.0, "minelayer": 10.0, "mine": 1.0, "turret": 12.0, "miniboss": 25.0}
+	"kamikaze": 5.0, "minelayer": 10.0, "mine": 1.0, "turret": 12.0, "miniboss": 25.0, "raie": 6.0, "sauteur": 5.0}
 ## Crédits lâchés : [nombre de cristaux, valeur de chacun].
 const CREDIT_DROP := {"drone": [1, 10], "interceptor": [2, 15], "cruiser": [6, 20], "asteroid": [1, 5], "boss": [20, 50],
-	"kamikaze": [1, 15], "minelayer": [3, 15], "mine": [0, 0], "turret": [3, 20], "miniboss": [10, 40]}
+	"kamikaze": [1, 15], "minelayer": [3, 15], "mine": [0, 0], "turret": [3, 20], "miniboss": [10, 40],
+	"raie": [2, 15], "sauteur": [2, 12]}
 ## Articles de la boutique : id, nom, description, prix de base, maximum.
 const SHOP := [
 	{"id": "arme", "name": "ARME +1", "desc": "Monte d'un niveau de tir (5 au maximum).", "price": 600},
@@ -748,6 +749,10 @@ func _next_wave() -> void:
 	if kind != 0 and sec % 4 == 2:
 		for i in 3:
 			_queue(t + 2.0 + i * 1.6, "interceptor", _rand_xy(), 2, randf() * 6.0)
+	if kind != 0 and SpaceEnv.env_index(sec) >= SpaceEnv.FIRST_WORLD:
+		# Élysion : des sauteurs jaillissent de la mer à chaque vague.
+		for i in 4:
+			_queue(t + 1.5 + i * 1.7, "sauteur", Vector2(randf_range(-8.0, 8.0), 2.0), 0, 0.0)
 	if kind != 0 and sec == LAST_SECTOR:
 		# Le Noyau : tout le monde s'y met.
 		for i in 3:
@@ -801,7 +806,7 @@ func _next_wave() -> void:
 	else:
 		audio.play_ui("wave_start", -8.0)
 	var title := "VAGUE %d" % wave
-	var sub := ("ALERTE : %s !" % Enemy.BOSSES[sec % Enemy.BOSSES.size()]["name"]) if kind == 0 else ""
+	var sub := ("ALERTE : %s !" % Enemy.BOSSES[_boss_variant(sec)]["name"]) if kind == 0 else ""
 	if kind == 0 and sec == LAST_SECTOR:
 		title = "BOSS FINAL"
 		sub = "L'OMÉGA SE RÉVEILLE"
@@ -828,6 +833,17 @@ func _warp_to(sec: int) -> void:
 		hud.flash(0.9, Color(0.8, 0.9, 1.0))
 		env.apply_sector(sec))
 	tw.tween_method(env.set_warp, 1.0, 0.0, 1.4).set_ease(Tween.EASE_OUT)
+
+
+## Le boss d'un secteur : un par secteur de l'espace, le Kraken sur Élysion.
+func _boss_variant(sec: int) -> int:
+	if SpaceEnv.env_index(sec) >= SpaceEnv.FIRST_WORLD:
+		return Enemy.KRAKEN
+	return sec % 4
+
+
+func _in_world() -> bool:
+	return env.is_world()
 
 
 func _queue(time: float, kind: String, xy: Vector2, pattern: int, phase: float) -> void:
@@ -864,7 +880,15 @@ func _update_waves(delta: float) -> void:
 func _spawn_enemy(kind: String, pos: Vector3, pattern: int, phase: float) -> void:
 	var e := Enemy.new()
 	e.player_ref = player
-	e.setup(kind, pos, pattern, phase, difficulty, _sector_of(wave) % Enemy.BOSSES.size())
+	if _in_world():
+		# Élysion : les créatures de la planète remplacent une partie des drones et les astéroïdes.
+		if kind == "drone" and randf() < 0.5:
+			kind = "raie"
+		elif kind == "asteroid":
+			kind = "sauteur"
+		if kind == "sauteur":
+			pos.y = randf_range(-1.0, 4.0)
+	e.setup(kind, pos, pattern, phase, difficulty, _boss_variant(_sector_of(wave)))
 	e.fire_requested.connect(_on_enemy_fire)
 	actors.add_child(e)
 	enemies.append(e)
@@ -976,9 +1000,28 @@ func _on_enemy_fire(e: Enemy, kind: String) -> void:
 		"omega_stage":
 			_omega_stage(e)
 			return
+		"splash":
+			_splash(Vector3(e.position.x, World.SEA_Y, e.position.z), 2.5 if e.kind == "boss" else 1.0)
+			return
+		"dive":
+			_splash(Vector3(e.position.x, World.SEA_Y, e.position.z), 0.8)
+			enemies.erase(e)
+			e.queue_free()
+			return
+		"raie":
+			for side in [-1.0, 1.0]:
+				var from := e.global_position + Vector3(side * 1.5, 0, 1.0)
+				_enemy_orb(from, (target - from).normalized() * 36.0, Color(0.3, 1.0, 0.85), 0.38)
+		"sauteur":
+			# Au sommet du saut : une gerbe d'eau lumineuse vers le joueur.
+			for k in 3:
+				var dir := (target - e.global_position).normalized().rotated(Vector3.UP, (k - 1) * 0.14)
+				_enemy_orb(e.global_position, dir * 30.0, Color(1.0, 0.8, 0.3), 0.42)
 		"boss":
 			if e.variant == Enemy.FINAL:
 				_omega_fire(e, target)
+			elif e.variant == Enemy.KRAKEN:
+				_kraken_fire(e, target)
 			elif e.variant == 1:
 				_station_fire(e, target)
 			elif e.variant == 2:
@@ -1076,6 +1119,42 @@ func _omega_fire(e: Enemy, target: Vector3) -> void:
 				var from := Vector3(x, y, e.global_position.z + 6.0)
 				_enemy_orb(from, Vector3(0, 0, 30.0), Color(1.0, 0.3, 0.2), 0.55)
 			x += 1.6
+
+
+## Kraken : jet d'encre en éventail, tirs des bouts de tentacules, et geysers qui montent
+## de la mer sous le vaisseau (plus souvent quand il est blessé).
+func _kraken_fire(e: Enemy, target: Vector3) -> void:
+	if e.age < 5.0:
+		return
+	_omega_volley += 1
+	var v := _omega_volley
+	var hurt := e.hp < e.max_hp * 0.5
+	var mouth := e.global_position + Vector3(0, 1.0, 6.0)
+	if v % 3 == 0:
+		for k in 11:
+			var dir := (target - mouth).normalized().rotated(Vector3.UP, (k - 5) * 0.08)
+			dir = dir.rotated(Vector3.RIGHT, sin(k * 1.3) * 0.05)
+			_enemy_orb(mouth, dir * 30.0, Color(0.55, 0.2, 0.85), 0.5)
+	elif v % 3 == 1:
+		for tip in e.tips():
+			if randf() < 0.6:
+				_enemy_orb(tip, (target - tip).normalized() * 38.0, Color(0.2, 1.0, 0.8), 0.42)
+	else:
+		var n := 3 if hurt else 2
+		for k in n:
+			var from := Vector3(target.x + randf_range(-6.0, 6.0), World.SEA_Y, target.z - randf_range(25.0, 40.0))
+			_splash(from, 0.7)
+			var to := target + Vector3(randf_range(-1.5, 1.5), randf_range(-1.0, 1.0), 0)
+			_enemy_orb(from, (to - from).normalized() * 26.0, Color(0.5, 0.85, 1.0), 0.5)
+	if hurt and v % 7 == 0:
+		for i in 2:
+			_spawn_enemy("sauteur", Vector3(-6.0 + i * 12.0, 2.0, SPAWN_Z * 0.6), 0, 0.0)
+
+
+## Gerbe d'eau à la surface de la mer d'Élysion.
+func _splash(at: Vector3, size: float) -> void:
+	Fx.explosion(actors, at, size, Color(0.6, 1.4, 2.0))
+	audio.play_at("whoosh", at, -4.0 + size * 2.0, 0.7)
 
 
 ## L'Oméga change de phase : il se protège, rugit, et le combat s'accélère.

@@ -93,6 +93,12 @@ sont sur la page **Releases → « dernier »** :
   des pics de cristal, des colonnes de roche et des arches géantes sous lesquelles on passe,
   une planète à anneaux dans le ciel. Le secteur suivant, c'est Élysion la nuit, avec des aurores.
   Le jeu continue ensuite sans fin, de plus en plus dur, en alternant le jour et la nuit.
+- **Créatures d'Élysion** : des **sauteurs** (poissons cuirassés) jaillissent de la mer en arc devant
+  le vaisseau, crachent une gerbe au sommet et replongent ; des **raies volantes** battent des ailes et
+  plongent sur toi. Des îles flottantes avec leurs cascades dérivent haut dans le ciel.
+- **Boss d'Élysion : le Kraken**. Il monte des profondeurs dans une gerbe d'eau, huit tentacules
+  qui ondulent. Jet d'encre en éventail, tirs des bouts de tentacules, et geysers qui montent de la mer
+  sous le vaisseau ; blessé, il appelle des sauteurs.
 - **Crédits et boutique** : les ennemis lâchent des cristaux dorés qui filent vers le vaisseau.
   Après chaque boss, la boutique propose arme +1, cadence de tir, options latérales,
   blindage, réparation, vie supplémentaire et super tir chargé
@@ -146,6 +152,7 @@ godot --fixed-fps 30 -- --capture=captures --shots=4,8 --prefix=jeu --wave=1 --s
 # vue VR simulée : --vr-sim --vr-mode=0 (confort) ou 1 (extrême)
 # trou de ver : --wormhole-at=2   tonneau : --roll-at=5
 # vue cockpit : --inside   vue extérieure : --outside
+# Kraken : --wave=30   créatures : --wave=26
 # monde d'Élysion : --wave=25 (jour) ou --wave=31 (nuit)   plongée dans le trou noir : --wave=20 --wormhole-at=1
 # arme spéciale : --special=laser (bombe, drones, miroir) --special-at=5   écran de choix : --menu=arsenal
 # boss final : --wave=24 --boss-hp=0.3 (phase 3)   fin du jeu : --wave=24 --victory-at=3

@@ -8,6 +8,7 @@ const OCEAN_SHADER := preload("res://shaders/ocean.gdshader")
 const ARCH := preload("res://assets/models/monde_arche.glb")
 const CRYSTAL := preload("res://assets/models/monde_cristal.glb")
 const PILLAR := preload("res://assets/models/monde_colonne.glb")
+const ISLAND := preload("res://assets/models/monde_ile.glb")
 ## Hauteur de la mer sous l'aire de jeu.
 const SEA_Y := -18.0
 const SPEED := 60.0
@@ -40,6 +41,9 @@ func _ready() -> void:
 		_add_side_prop(z)
 	# Une première arche au loin.
 	_add_arch(-700.0)
+	# Îles flottantes avec cascades, haut dans le ciel : elles défilent lentement (loin).
+	for i in 7:
+		_add_island(randf_range(FAR_Z, -100.0))
 
 
 ## Couleurs de la mer selon l'heure (coucher de soleil ou nuit).
@@ -64,6 +68,18 @@ func _add_side_prop(z: float) -> void:
 	_props.append(n)
 
 
+func _add_island(z: float) -> void:
+	var n: Node3D = ISLAND.instantiate()
+	n.scale = Vector3.ONE * randf_range(1.5, 3.2)
+	var side := -1.0 if randf() < 0.5 else 1.0
+	n.position = Vector3(side * randf_range(90.0, 420.0), randf_range(45.0, 170.0), z)
+	n.rotation.y = randf() * TAU
+	n.set_meta("kind", "island")
+	n.set_meta("bob", randf() * TAU)
+	add_child(n)
+	_props.append(n)
+
+
 func _add_arch(z: float) -> void:
 	var n: Node3D = ARCH.instantiate()
 	var s := randf_range(1.0, 1.35)
@@ -80,7 +96,17 @@ func _process(delta: float) -> void:
 	_offset = fmod(_offset + v, 100000.0)
 	ocean_mat.set_shader_parameter("offset", _offset)
 	for n in _props.duplicate():
-		n.position.z += v
+		var island: bool = n.get_meta("kind") == "island"
+		n.position.z += v * (0.35 if island else 1.0)
+		if island:
+			var b: float = n.get_meta("bob") + delta * 0.5
+			n.set_meta("bob", b)
+			n.position.y += sin(b) * delta * 1.5
+			n.rotation.y += delta * 0.03
+			if n.position.z > 80.0:
+				n.position.z = FAR_Z - randf() * 200.0
+				n.position.x = (-1.0 if randf() < 0.5 else 1.0) * randf_range(90.0, 420.0)
+			continue
 		if n.position.z > 60.0:
 			if n.get_meta("kind") == "arch":
 				_props.erase(n)
