@@ -4,6 +4,7 @@ extends CanvasLayer
 ## panneau de menus (titre, options, pause, scores, boutique) et boutons tactiles sur téléphone.
 
 signal super_pressed
+signal special_pressed
 signal menu_clicked(index: int)
 
 const GOLD := Color(1.0, 0.82, 0.3)
@@ -15,6 +16,9 @@ var center_label: Label
 var sub_label: Label
 var shield_bar: ProgressBar
 var super_bar: ProgressBar
+var special_label: Label
+var special_bar: ProgressBar
+var special_button: Button
 var super_label: Label
 var boss_bar: ProgressBar
 var super_button: Button
@@ -63,7 +67,7 @@ func _ready() -> void:
 	_place(sub_label, Vector4(0, 0.5, 1, 0.5), Vector4(0, -150, 0, 100))
 
 	var bottom := VBoxContainer.new()
-	_place(bottom, Vector4(0, 1, 0, 1), Vector4(40, -170, 560, -30))
+	_place(bottom, Vector4(0, 1, 0, 1), Vector4(40, -235, 560, -30))
 	bottom.add_theme_constant_override("separation", 8)
 	root.add_child(bottom)
 	_bottom = bottom
@@ -71,6 +75,8 @@ func _ready() -> void:
 	shield_bar = _bar(bottom, Color(0.3, 0.9, 1.0))
 	super_label = _small(bottom, "SUPER TIR")
 	super_bar = _bar(bottom, Color(1.0, 0.7, 0.15))
+	special_label = _small(bottom, "ARME SPÉCIALE")
+	special_bar = _bar(bottom, Color(0.3, 0.9, 1.0))
 
 	boss_bar = _bar(root, Color(1.0, 0.25, 0.2))
 	_place(boss_bar, Vector4(0.5, 0, 0.5, 0), Vector4(-450, 110, 450, 132))
@@ -85,6 +91,15 @@ func _ready() -> void:
 	super_button.visible = DisplayServer.is_touchscreen_available() and OS.has_feature("mobile")
 	super_button.button_down.connect(func(): super_pressed.emit())
 	root.add_child(super_button)
+	special_button = Button.new()
+	special_button.text = "SPÉCIAL"
+	special_button.add_theme_font_size_override("font_size", 34)
+	_place(special_button, Vector4(1, 1, 1, 1), Vector4(-300, -470, -60, -290))
+	special_button.focus_mode = Control.FOCUS_NONE
+	special_button.modulate = Color(1, 1, 1, 0.75)
+	special_button.visible = super_button.visible
+	special_button.button_down.connect(func(): special_pressed.emit())
+	root.add_child(special_button)
 	_make_menu(root)
 
 
@@ -292,6 +307,24 @@ func update_stats(score: int, credits: int, lives: int, sector: int, wave: int, 
 	else:
 		super_label.text = "SUPER TIR"
 		super_label.modulate = Color(1, 1, 1)
+
+
+## Jauge de l'arme spéciale : nom, énergie, couleur ; clignote quand elle est prête.
+func update_special(weapon_name: String, energy: float, color: Color, is_ready: bool, active: bool) -> void:
+	special_bar.value = energy
+	var fg := special_bar.get_theme_stylebox("fill") as StyleBoxFlat
+	if fg != null and fg.bg_color != color:
+		fg.bg_color = color
+	if active:
+		special_label.text = weapon_name + "  -  EN COURS"
+		special_label.modulate = color
+	elif is_ready:
+		var touch := special_button.visible
+		special_label.text = weapon_name + " PRÊTE !  " + ("[bouton SPÉCIAL]" if touch else "[E / bouton Y]")
+		special_label.modulate = color if (Time.get_ticks_msec() / 250) % 2 == 0 else Color(1, 1, 1)
+	else:
+		special_label.text = weapon_name
+		special_label.modulate = Color(1, 1, 1)
 
 
 func _process(delta: float) -> void:

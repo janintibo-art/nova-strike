@@ -24,7 +24,8 @@ sont sur la page **Releases → « dernier »** :
 |---|---|---|---|---|
 | Déplacer | Flèches ou ZQSD | Stick gauche | Glisser le doigt | Stick |
 | Tirer | Espace | A / RB / gâchette droite | Automatique | Gâchette |
-| Super tir | B ou Maj | B / Y / gâchette gauche | Bouton SUPER | A/X ou poignée |
+| Super tir | B ou Maj | B / gâchette gauche | Bouton SUPER | A/X ou poignée |
+| Arme spéciale | E ou F | Y | Bouton SPÉCIAL | Y manette gauche |
 | Vue intérieure / extérieure | V ou C | Select (Back) | | B manette droite |
 | Pause | Échap ou P | Start | | |
 | Musique oui/non | M | | | |
@@ -65,6 +66,10 @@ sont sur la page **Releases → « dernier »** :
 - **Armes** (bonus bleu `W`) : 5 niveaux. Double laser, canons d'ailes, tir en éventail,
   missiles à tête chercheuse, puis lasers latéraux et cadence accélérée.
 - **Bouclier** (bonus vert `S`) : recharge le bouclier.
+- **Armes spéciales** : avant chaque secteur, l'écran ARSENAL fait choisir une arme spéciale.
+  Sa jauge se remplit toute seule (environ 11 s) ; pleine, la touche spéciale la déclenche.
+  Laser continu (5 s, perce tout et efface les tirs), bombe à fusion (gros souffle devant),
+  drones d'attaque (3 drones qui tirent seuls 10 s), bouclier réflecteur (5 s, renvoie les tirs ennemis).
 - **Super tir** (bonus or `N` et ennemis détruits) : un rayon géant pendant 3 secondes,
   qui pulvérise tout devant le vaisseau et efface les tirs ennemis.
 - **Ennemis** : drones, intercepteurs qui plongent sur le joueur, astéroïdes,
@@ -101,6 +106,7 @@ scripts/game.gd           boucle de jeu, vagues, tirs, collisions, VR, captures
 scripts/space_env.gd      décor : ciel, soleil, planètes, astéroïdes, poussière
 scripts/player.gd         vaisseau du joueur
 scripts/cockpit.gd        cockpit de la vue intérieure
+scripts/specials.gd       armes spéciales (laser, bombe, drones, bouclier réflecteur)
 shaders/blackhole_disk    disque du trou noir (secteur Le Noyau)
 scripts/world.gd          monde d'Élysion : mer, arches, cristaux (après le trou noir)
 shaders/world_sky, ocean  ciel de planète et mer d'Élysion
@@ -141,6 +147,7 @@ godot --fixed-fps 30 -- --capture=captures --shots=4,8 --prefix=jeu --wave=1 --s
 # trou de ver : --wormhole-at=2   tonneau : --roll-at=5
 # vue cockpit : --inside   vue extérieure : --outside
 # monde d'Élysion : --wave=25 (jour) ou --wave=31 (nuit)   plongée dans le trou noir : --wave=20 --wormhole-at=1
+# arme spéciale : --special=laser (bombe, drones, miroir) --special-at=5   écran de choix : --menu=arsenal
 # boss final : --wave=24 --boss-hp=0.3 (phase 3)   fin du jeu : --wave=24 --victory-at=3
 ```
 

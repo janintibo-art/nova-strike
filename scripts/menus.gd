@@ -140,6 +140,8 @@ func open(id: String) -> void:
 	sel = 0
 	if id == "scores":
 		sel = _rows().size() - 1
+	if id == "arsenal" and game.specials.current != "":
+		sel = Specials.index_of(game.specials.current)
 	_opened_frame = Engine.get_process_frames()
 	_trigger_held = true
 	_back_held = true
@@ -165,6 +167,7 @@ func _title() -> String:
 		"scores": return "MEILLEURS SCORES"
 		"over": return "GAME OVER"
 		"ending": return "VICTOIRE !"
+		"arsenal": return "ARSENAL"
 		"shop": return "BOUTIQUE  -  SECTEUR %d TERMINÉ" % game.shown_sector
 	return ""
 
@@ -179,6 +182,7 @@ func _header() -> String:
 				return "SCORE %d  -  %de au classement" % [game.score, last_rank + 1]
 			return "SCORE %d" % game.score
 		"shop": return "CRÉDITS : %d" % game.credits
+		"arsenal": return "Choisis ton arme spéciale pour le secteur %d" % (game._sector_of(game.wave + 1) + 1)
 	return ""
 
 
@@ -224,6 +228,11 @@ func _rows() -> Array:
 			return r
 		"shop":
 			return game.shop_rows()
+		"arsenal":
+			var r := []
+			for w in Specials.LIST:
+				r.append(_row(w["name"], w["short"], "ÉQUIPÉE" if w["id"] == game.specials.current else ""))
+			return r
 	return []
 
 
@@ -239,12 +248,15 @@ func _desc() -> String:
 				""][sel]
 		"shop":
 			return game.shop_desc(sel)
+		"arsenal":
+			var keys := "Gâchette : choisir. En jeu : bouton Y de la manette gauche." if game.xr_active else "En jeu : E au clavier, Y à la manette, bouton SPÉCIAL au doigt."
+			return Specials.LIST[sel]["desc"] + "  " + keys
 		"ending":
 			if sel == 0:
 				return "Garde ton vaisseau et ton score, passe à la boutique, puis plonge dans le trou noir : un tout autre monde t'attend."
 			return "Tu as vaincu l'Oméga et traversé les quatre secteurs. Le Noyau de la galaxie est libre !"
 		"title":
-			return "Déplacement : flèches ou ZQSD   Tir : Espace   Super tir : B   Tonneau : R   Vue : V   Pause : Échap"
+			return "Déplacement : flèches ou ZQSD   Tir : Espace   Super tir : B   Spécial : E   Tonneau : R   Vue : V   Pause : Échap"
 	return ""
 
 
@@ -336,6 +348,9 @@ func activate(dir: int) -> void:
 		"shop":
 			if dir == 0:
 				game.shop_buy(sel)
+		"arsenal":
+			if dir == 0:
+				game.arsenal_pick(sel)
 
 
 func _change_option(dir: int) -> void:
@@ -380,6 +395,8 @@ func back() -> void:
 			game.resume()
 		"shop":
 			game.close_shop()
+		"arsenal":
+			game.arsenal_pick(Specials.index_of(game.specials.current))
 		"title":
 			if not OS.has_feature("mobile") and not game.xr_active:
 				get_tree().quit()

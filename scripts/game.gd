@@ -79,6 +79,10 @@ var _is_touch := false
 var _idle := 0.0
 var _shop_wave := -1
 var menus: Menus
+var specials: Specials
+var _xr_special_held := true
+var _capture_special := "laser"
+var _capture_special_at := -1.0
 var _title_time := 0.0
 
 # VR
@@ -150,6 +154,10 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.super_pressed.connect(_try_super)
+	hud.special_pressed.connect(_try_special)
+	specials = Specials.new()
+	specials.game = self
+	add_child(specials)
 	menus = Menus.new()
 	menus.game = self
 	menus.hud = hud
@@ -178,6 +186,7 @@ func _setup_input() -> void:
 		"move_down": [KEY_DOWN, KEY_S],
 		"fire": [KEY_SPACE, KEY_J, KEY_CTRL],
 		"super": [KEY_B, KEY_K, KEY_SHIFT],
+		"special": [KEY_E, KEY_F],
 		"start": [KEY_ENTER, KEY_SPACE],
 		"pause": [KEY_ESCAPE, KEY_P],
 		"roll": [KEY_R, KEY_L],
@@ -185,7 +194,8 @@ func _setup_input() -> void:
 	}
 	var pads := {
 		"fire": [JOY_BUTTON_A, JOY_BUTTON_RIGHT_SHOULDER],
-		"super": [JOY_BUTTON_B, JOY_BUTTON_Y],
+		"super": [JOY_BUTTON_B],
+		"special": [JOY_BUTTON_Y],
 		"start": [JOY_BUTTON_START, JOY_BUTTON_A],
 		"pause": [JOY_BUTTON_START],
 		"roll": [JOY_BUTTON_X, JOY_BUTTON_LEFT_SHOULDER],
@@ -253,6 +263,10 @@ func _parse_args() -> void:
 			_capture_menu = arg.substr(7)
 		elif arg == "--nofire":
 			_capture_nofire = true
+		elif arg.begins_with("--special="):
+			_capture_special = arg.substr(10)
+		elif arg.begins_with("--special-at="):
+			_capture_special_at = float(arg.substr(13))
 		elif arg.begins_with("--boss-hp="):
 			_capture_boss_hp = float(arg.substr(10))
 		elif arg.begins_with("--victory-at="):
@@ -557,10 +571,41 @@ func _start_game() -> void:
 	player.position = Vector3(0, -1.0, 0)
 	player.invulnerable = 0.0 if capture_dir != "" else 2.0
 	hud.message("", "", 0.1)
+	specials.stop()
+	specials.current = ""
+	if capture_dir != "":
+		specials.select(_capture_special)
+		_next_wave()
+	else:
+		open_arsenal()
+
+
+## Écran ARSENAL : on choisit son arme spéciale avant chaque secteur.
+func open_arsenal() -> void:
+	state = "arsenal"
+	specials.stop()
+	menus.open("arsenal")
+
+
+func arsenal_pick(index: int) -> void:
+	specials.select(Specials.LIST[index]["id"])
+	menus.close()
+	state = "play"
+	_fire_cooldown = 0.4
+	_idle = 0.0
+	audio.play_ui("buy", -4.0)
 	_next_wave()
 
 
+func _try_special() -> void:
+	if state != "play" or get_tree().paused:
+		return
+	if not specials.trigger() and specials.current != "" and specials.active <= 0.0:
+		audio.play_ui("deny", -12.0)
+
+
 func _game_over() -> void:
+	specials.stop()
 	state = "over"
 	player.visible = false
 	beam.visible = false
@@ -583,6 +628,7 @@ func _game_over() -> void:
 
 ## Victoire : l'Oméga explose au ralenti, puis le générique défile autour du vaisseau.
 func _victory(e: Enemy) -> void:
+	specials.stop()
 	state = "ending"
 	_title_time = 0.0
 	beam.visible = false
@@ -1325,6 +1371,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_try_super()
 	elif event.is_action_pressed("roll"):
 		_try_roll()
+	elif event.is_action_pressed("special"):
+		_try_special()
 	elif event.is_action_pressed("view"):
 		toggle_view()
 
@@ -1399,6 +1447,11 @@ func _process(delta: float) -> void:
 		if r and not _xr_roll_held:
 			_try_roll()
 		_xr_roll_held = r
+		# Bouton Y de la manette gauche : arme spéciale.
+		var sp := _xr_left != null and _xr_left.get_is_active() and _xr_left.is_button_pressed("by_button")
+		if sp and not _xr_special_held:
+			_try_special()
+		_xr_special_held = sp
 		# Bouton B de la manette droite : vue intérieure / extérieure.
 		var v := _xr_right != null and _xr_right.get_is_active() and _xr_right.is_button_pressed("by_button")
 		if v and not _xr_view_held:
@@ -1422,6 +1475,7 @@ func _process(delta: float) -> void:
 
 	_update_options(delta)
 	_update_beam(delta)
+	specials.update(delta)
 	_collisions()
 	if _trench != null and _trench.check_hit(player.position, player.radius):
 		_crash()
@@ -1477,6 +1531,9 @@ func _update_camera(delta: float) -> void:
 
 
 func _update_hud() -> void:
+	if specials.current != "":
+		var sp := Specials.info(specials.current)
+		hud.update_special(sp["name"], specials.energy, sp["color"], specials.is_charged(), specials.active > 0.0)
 	hud.update_stats(score, credits, lives, shown_sector, maxi(wave, 1), weapon_level, maxf(shield, 0.0), max_shield, super_charge)
 	if boss != null and is_instance_valid(boss):
 		hud.boss_bar.value = boss.hp / boss.max_hp * 100.0
@@ -1528,6 +1585,10 @@ func _update_capture(delta: float) -> void:
 	if capture_dir == "":
 		return
 	_capture_clock += delta
+	if _capture_special_at >= 0.0 and _capture_clock >= _capture_special_at and state == "play":
+		_capture_special_at = -1.0
+		specials.energy = 100.0
+		_try_special()
 	if _capture_victory_at >= 0.0 and _capture_clock >= _capture_victory_at and boss != null and state == "play":
 		_capture_victory_at = -1.0
 		_kill_enemy(boss)
@@ -1575,7 +1636,7 @@ func close_shop() -> void:
 	_fire_cooldown = 0.4
 	_idle = 0.0
 	audio.play_ui("start", -4.0)
-	_next_wave()
+	open_arsenal()
 
 
 func _shop_level(id: String) -> Array:
@@ -1730,6 +1791,12 @@ func _capture_menus() -> void:
 		"pause":
 			_start_game()
 			menus.open("pause")
+		"arsenal":
+			_start_game()
+			specials.current = "drones"
+			open_arsenal()
+			menus.sel = 1
+			menus.refresh()
 
 
 # ------------------------------------------------------------------ sensations
@@ -1794,6 +1861,7 @@ func _use_wormhole() -> bool:
 
 
 func _start_wormhole(sec: int) -> void:
+	specials.stop()
 	state = "transit"
 	_worm_sector = sec
 	_touch_active = false
