@@ -185,3 +185,17 @@ def save_wav(path, left, right=None, peak=0.9):
         w.setsampwidth(2)
         w.setframerate(RATE)
         w.writeframes(frames.tobytes())
+
+
+def lofi(x, rate=11025, bits=8):
+    """Son « rétro » : échantillonnage réduit (comme un Amiga) et quantification 8 bits."""
+    step = max(1, int(round(RATE / rate)))
+    held = np.repeat(x[::step], step)[: len(x)]
+    q = 2 ** (bits - 1)
+    return np.round(np.clip(held, -1, 1) * q) / q
+
+
+def pulse(freq, n, duty):
+    """Onde carrée à largeur variable (duty peut être un tableau : modulation PWM)."""
+    ph = phase(freq, n) % 1.0
+    return np.where(ph < duty, 1.0, -1.0)

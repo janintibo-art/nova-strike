@@ -9,13 +9,23 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from audio_dsp import (RATE, add_at, bitcrush, drive, env_adsr, env_exp, filt, midi,  # noqa: E402
-                       noise, osc, reverb, save_wav, supersaw, t_axis)
+from audio_dsp import (RATE, add_at, bitcrush, drive, env_adsr, env_exp, filt, lofi, midi,  # noqa: E402
+                       noise, osc, pulse, reverb, save_wav, supersaw, t_axis)
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "sfx")
 
 
+# Grain rétro par son : (fréquence d'échantillonnage simulée, bits).
+RETRO = {
+    "explosion_small": (11025, 7), "explosion": (11025, 7), "explosion_big": (11025, 8),
+    "player_death": (11025, 8), "hit": (11025, 6), "impact": (16000, 6),
+    "beam": (22050, 9), "engine": (22050, 10), "boss_alarm": (16000, 8),
+}
+
+
 def out(name, sig, peak=0.9, fade=True):
+    rate, bits = RETRO.get(name, (16000, 8))
+    sig = lofi(sig / (np.max(np.abs(sig)) + 1e-9) * 0.95, rate, bits)
     if fade:
         # Petit fondu final pour couper la queue de réverbération sans clic.
         m = min(len(sig), int(0.04 * RATE))
@@ -29,10 +39,9 @@ def laser():
     """Laser principal : chute de fréquence rapide, deux oscillateurs, petite queue."""
     n = int(0.22 * RATE)
     t = np.arange(n) / RATE
-    f = 2600 * np.exp(-t * 26) + 380
-    s = osc("square", f, n, 0.3) * 0.5 + osc("saw", f * 1.005, n) * 0.5
-    s = filt(s, "lp", 9000 * np.exp(-t * 10) + 900, 1.2)
-    return reverb(s * env_exp(n, 16), 0.12, 0.5)
+    f = 2400 * np.exp(-t * 30) + 300
+    s = pulse(f, n, 0.25 + 0.2 * t / t[-1]) * 0.8 + osc("tri", f * 0.5, n) * 0.3
+    return reverb(s * env_exp(n, 14), 0.08, 0.5)
 
 
 def laser_heavy():
@@ -50,7 +59,7 @@ def laser_spread():
     n = int(0.18 * RATE)
     t = np.arange(n) / RATE
     f = 700 + 2200 * (1 - np.exp(-t * 30))
-    s = osc("tri", f, n) + osc("square", f * 2.01, n, 0.2) * 0.3
+    s = pulse(f, n, 0.125) + osc("square", f * 2.01, n, 0.2) * 0.3
     return reverb(s * env_exp(n, 20), 0.15, 0.5)
 
 
