@@ -19,6 +19,8 @@ var super_label: Label
 var boss_bar: ProgressBar
 var super_button: Button
 var credits_label: Label
+## En VR : flashs adoucis (confort).
+var vr_mode := false
 var _flash: ColorRect
 var _bottom: Control
 var _msg_time := 0.0
@@ -271,6 +273,8 @@ func message(title: String, sub: String = "", time: float = 2.5) -> void:
 
 
 func flash(strength: float = 0.6, color: Color = Color(1, 1, 1)) -> void:
+	if vr_mode:
+		strength *= 0.25
 	_flash.color = Color(color.r, color.g, color.b, strength)
 
 

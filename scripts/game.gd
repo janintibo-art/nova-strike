@@ -75,7 +75,17 @@ var xr_active := false
 var _xr_origin: XROrigin3D
 var _xr_right: XRController3D
 var _xr_left: XRController3D
-var _xr_hud: Label3D
+var vr_sim := false
+var _xr_head: Node3D
+var _xr_panel: MeshInstance3D
+var _vignette: ShaderMaterial
+var _vignette_amt := 0.0
+var _origin_prev := Vector3.ZERO
+var _hand_rest := Vector3.ZERO
+var _hand_rest_set := false
+var _aim := Basis.IDENTITY
+var _sight: MeshInstance3D
+var _xr_menu_held := true
 
 # Mode capture (captures d'écran automatiques pour les mises à jour)
 var capture_dir := ""
@@ -197,6 +207,8 @@ func _parse_args() -> void:
 			_capture_super_at = float(arg.substr(11))
 		elif arg.begins_with("--warp-at="):
 			_capture_warp_at = float(arg.substr(10))
+		elif arg.begins_with("--vr-mode="):
+			menus.vr_mode = int(arg.substr(10))
 		elif arg.begins_with("--menu="):
 			_capture_menu = arg.substr(7)
 		elif arg == "--nofire":
@@ -209,30 +221,9 @@ func _parse_args() -> void:
 
 func _setup_view() -> void:
 	var xr := XRServer.find_interface("OpenXR")
-	if xr != null and xr.is_initialized():
-		xr_active = true
-		get_viewport().use_xr = true
-		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-		_xr_origin = XROrigin3D.new()
-		_xr_origin.position = Vector3(0, -1.2, 9.0)
-		add_child(_xr_origin)
-		var cam := XRCamera3D.new()
-		cam.far = 6000.0
-		_xr_origin.add_child(cam)
-		_xr_right = XRController3D.new()
-		_xr_right.tracker = &"right_hand"
-		_xr_origin.add_child(_xr_right)
-		_xr_left = XRController3D.new()
-		_xr_left.tracker = &"left_hand"
-		_xr_origin.add_child(_xr_left)
-		_xr_hud = Label3D.new()
-		_xr_hud.font_size = 48
-		_xr_hud.pixel_size = 0.004
-		_xr_hud.outline_size = 12
-		_xr_hud.no_depth_test = true
-		_xr_hud.position = Vector3(0, 0.6, -2.2)
-		_xr_origin.add_child(_xr_hud)
-		hud.visible = false
+	vr_sim = OS.get_cmdline_user_args().has("--vr-sim")
+	if (xr != null and xr.is_initialized()) or vr_sim:
+		_setup_vr(not vr_sim)
 	else:
 		camera = Camera3D.new()
 		camera.fov = 68.0
@@ -241,6 +232,176 @@ func _setup_view() -> void:
 		add_child(camera)
 		camera.position = Vector3(0, 5.5, 12.0)
 		camera.make_current()
+
+
+## Installation VR : la tête, les deux manettes, le HUD sur un panneau flottant
+## et la vignette anti-nausée. Avec --vr-sim, une caméra normale remplace le casque
+## (pour vérifier sur PC sans casque).
+func _setup_vr(real: bool) -> void:
+	xr_active = true
+	if real:
+		get_viewport().use_xr = true
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	_xr_origin = XROrigin3D.new()
+	add_child(_xr_origin)
+	if real:
+		var cam := XRCamera3D.new()
+		cam.far = 6000.0
+		cam.near = 0.05
+		_xr_origin.add_child(cam)
+		_xr_head = cam
+	else:
+		var cam := Camera3D.new()
+		cam.fov = 90.0
+		cam.far = 6000.0
+		cam.near = 0.05
+		cam.position = Vector3(0, 1.3, 0)
+		_xr_origin.add_child(cam)
+		cam.make_current()
+		_xr_head = cam
+	_xr_right = XRController3D.new()
+	_xr_right.tracker = &"right_hand"
+	_xr_origin.add_child(_xr_right)
+	_xr_left = XRController3D.new()
+	_xr_left.tracker = &"left_hand"
+	_xr_origin.add_child(_xr_left)
+
+	# Le HUD 2D (score, jauges, menus) est dessiné dans une texture affichée
+	# sur un grand panneau un peu sous le regard, toujours lisible.
+	var vp := SubViewport.new()
+	vp.size = Vector2i(1920, 1080)
+	vp.transparent_bg = true
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(vp)
+	hud.reparent(vp)
+	hud.vr_mode = true
+	_xr_panel = MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(3.6, 2.025)
+	_xr_panel.mesh = q
+	var pm := StandardMaterial3D.new()
+	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pm.no_depth_test = true
+	pm.render_priority = 10
+	pm.albedo_texture = vp.get_texture()
+	_xr_panel.material_override = pm
+	_xr_panel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_xr_panel.position = Vector3(0, 1.2, -2.8)
+	_xr_panel.rotation.x = deg_to_rad(-8.0)
+	_xr_origin.add_child(_xr_panel)
+
+	var v := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.3
+	sm.height = 0.6
+	v.mesh = sm
+	_vignette = ShaderMaterial.new()
+	_vignette.shader = preload("res://shaders/vignette.gdshader")
+	_vignette.render_priority = 5
+	v.material_override = _vignette
+	v.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_xr_head.add_child(v)
+
+	# Ligne de visée (pilotage à la main).
+	_sight = MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.03
+	cyl.bottom_radius = 0.03
+	cyl.height = 70.0
+	_sight.mesh = cyl
+	_sight.material_override = Res.additive_mat(Color(0.2, 0.6, 1.0) * 0.6)
+	_sight.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_sight.visible = false
+	actors.add_child(_sight)
+	apply_vr_mode()
+
+
+## Position de la tête selon le mode VR, appelée à chaque image.
+func _update_vr(delta: float) -> void:
+	var extreme := menus.vr_mode == 1 and state == "play"
+	if extreme:
+		# Vue rapprochée : juste derrière et au-dessus du vaisseau, on penche avec lui.
+		_xr_origin.position = player.position + Vector3(0, -0.1, 4.4)
+		var roll := clampf(-player.velocity.x * 0.03, -0.45, 0.45)
+		_xr_origin.rotation.z = lerpf(_xr_origin.rotation.z, roll, clampf(delta * 6.0, 0.0, 1.0))
+		_xr_origin.rotation.x = lerpf(_xr_origin.rotation.x, clampf(player.velocity.y * 0.012, -0.2, 0.2), clampf(delta * 6.0, 0.0, 1.0))
+		# Sensations : les explosions et le super tir secouent le siège.
+		if _shake > 0.0 and menus.shake:
+			var k := _shake * _shake
+			_xr_origin.position += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * k * 0.25
+			_xr_origin.rotation.z += randf_range(-1, 1) * k * 0.02
+	else:
+		# Confort : siège fixe derrière l'aire de jeu, rien ne bouge sans toi.
+		_xr_origin.position = Vector3(0, -1.4, 8.0)
+		_xr_origin.rotation = Vector3.ZERO
+	# Vignette : seulement en Confort, quand le décor bouge vite (saut hyperespace, cockpit...).
+	var speed := (_xr_origin.position - _origin_prev).length() / maxf(delta, 0.001)
+	_origin_prev = _xr_origin.position
+	var target := 0.0
+	if menus.vr_mode == 0:
+		target = clampf(speed / 14.0, 0.0, 0.8) + env.warp_amount * 0.8 + (0.35 if beam_time > 0.0 else 0.0)
+	_vignette_amt = lerpf(_vignette_amt, clampf(target, 0.0, 0.85), clampf(delta * 5.0, 0.0, 1.0))
+	_vignette.set_shader_parameter("intensity", _vignette_amt)
+	# Bouton menu de la manette gauche : pause.
+	var menu_now := _xr_menu_pressed()
+	if menu_now and not _xr_menu_held:
+		if state == "play" and not get_tree().paused:
+			pause()
+		elif menus.current == "pause":
+			resume()
+	_xr_menu_held = menu_now
+
+
+func apply_vr_mode() -> void:
+	if not xr_active:
+		return
+	recenter()
+
+
+## Recentre la vue VR (et la position de repos de la main pour le pilotage à la main).
+func recenter() -> void:
+	_hand_rest_set = false
+	if xr_active and not vr_sim:
+		XRServer.center_on_hmd(XRServer.RESET_BUT_KEEP_TILT, true)
+
+
+func _xr_menu_pressed() -> bool:
+	for c in [_xr_left, _xr_right]:
+		if c != null and c.get_is_active() and c.is_button_pressed("menu_button"):
+			return true
+	return false
+
+
+func xr_back_pressed() -> bool:
+	for c in [_xr_right, _xr_left]:
+		if c != null and c.get_is_active() and c.is_button_pressed("by_button"):
+			return true
+	return false
+
+
+## Pilotage à la main : le vaisseau suit la main droite, la visée suit son orientation.
+func _hand_pilot(delta: float) -> bool:
+	var c := _xr_right
+	if c == null or not c.get_is_active():
+		_aim = Basis.IDENTITY
+		_sight.visible = false
+		return false
+	if not _hand_rest_set:
+		_hand_rest = c.position
+		_hand_rest_set = true
+	var off := c.position - _hand_rest
+	player.move_to(Vector2(off.x, off.y) * 16.0 + Vector2(0, -1.0), delta)
+	var dir := -c.global_basis.z
+	# Visée limitée à un cône de 30 degrés vers l'avant.
+	var fwd := Vector3(0, 0, -1)
+	if dir.angle_to(fwd) > deg_to_rad(30.0):
+		dir = fwd.slerp(dir.normalized(), deg_to_rad(30.0) / dir.angle_to(fwd))
+	_aim = Basis(Quaternion(fwd, dir.normalized()))
+	_sight.visible = true
+	_sight.global_position = player.global_position + dir.normalized() * 36.0
+	_sight.global_basis = Basis(Quaternion(Vector3.UP, dir.normalized()))
+	return true
 
 
 func _make_beam() -> void:
@@ -317,6 +478,8 @@ func _start_game() -> void:
 	_shop_wave = -1
 	menus.close()
 	hud.show_stats(true)
+	if xr_active:
+		apply_vr_mode()
 	shown_sector = _sector_of(wave + 1) + 1
 	best_score = menus.best()
 	difficulty = (1.0 + floor(maxf(wave, 0) / 6.0) * 0.6) * Menus.DIFF_ENEMY[menus.difficulty]
@@ -348,6 +511,10 @@ func _game_over() -> void:
 	audio.music("titre", 3.0)
 	menus.open("over")
 	wave = 0
+	if xr_active:
+		if _sight != null:
+			_sight.visible = false
+		_aim = Basis.IDENTITY
 
 
 ## Pause (Échap / bouton Start) : le jeu se fige et le menu pause s'ouvre.
@@ -539,6 +706,7 @@ func _player_fire() -> void:
 
 
 func _add_shot(pos: Vector3, vel: Vector3, dmg: float, col: Color) -> void:
+	vel = _aim * vel
 	var p := Projectile.make_laser(col)
 	p.velocity = vel
 	p.damage = dmg
@@ -961,6 +1129,8 @@ func _process(delta: float) -> void:
 	if get_tree().paused:
 		return
 	_update_camera(delta)
+	if xr_active:
+		_update_vr(delta)
 	if state != "play":
 		# Titre, fin de partie, boutique : le vaisseau flotte doucement.
 		var bob := Vector3(0, -1.0 + sin(Time.get_ticks_msec() * 0.001) * 0.4, 0)
@@ -984,6 +1154,8 @@ func _process(delta: float) -> void:
 	if capture_dir != "":
 		_autopilot(delta)
 		fire = not _capture_nofire
+	elif xr_active and menus.vr_hand and _hand_pilot(delta):
+		pass
 	elif _touch_active:
 		player.move_to(_touch_target, delta)
 	else:
@@ -1009,8 +1181,6 @@ func _process(delta: float) -> void:
 func _update_camera(delta: float) -> void:
 	_shake = maxf(0.0, _shake - delta * 1.5)
 	if camera == null:
-		if _xr_origin != null:
-			_xr_origin.position = Vector3(player.position.x * 0.5, player.position.y * 0.5 - 1.2, 9.0)
 		return
 	var p := player.position
 	var target_pos := Vector3(p.x * 0.45, p.y * 0.45 + 5.5, 12.0)
@@ -1034,10 +1204,6 @@ func _update_hud() -> void:
 	hud.update_stats(score, credits, lives, shown_sector, maxi(wave, 1), weapon_level, maxf(shield, 0.0), max_shield, super_charge)
 	if boss != null and is_instance_valid(boss):
 		hud.boss_bar.value = boss.hp / boss.max_hp * 100.0
-	if _xr_hud != null:
-		_xr_hud.text = "%08d   VIES %d   BOUCLIER %d%%   SUPER %d%%" % [score, lives, int(shield), int(super_charge)]
-		if menus.current != "":
-			_xr_hud.text = menus.text()
 
 
 # ------------------------------------------------------------------ mode capture

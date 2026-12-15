@@ -26,6 +26,17 @@ sont sur la page **Releases → « dernier »** :
 | Pause | Échap ou P | Start | | |
 | Musique oui/non | M | | | |
 
+## VR
+
+- **Mode Confort** (par défaut) : siège fixe derrière l'aire de jeu, rien ne bouge sans toi,
+  vignette qui assombrit le bord de la vue quand le décor défile vite (saut hyperespace, super tir),
+  pas de secousses, flashs adoucis.
+- **Mode Extrême** : collé derrière le vaisseau, la vue penche avec lui dans les virages
+  et tremble avec les explosions. Pour les sensations.
+- **Pilotage** : au stick, ou à la main (le vaisseau suit la main droite et tire là où tu pointes).
+- Le HUD complet (score, jauges, menus) flotte devant toi. Bouton Menu : pause. Bouton B : retour.
+- Les deux réglages sont dans Options. Sans casque, `--vr-sim` simule la vue VR sur PC.
+
 ## Menus
 
 - **Menu principal** : jouer, options, meilleurs scores, quitter.
@@ -93,6 +104,7 @@ godot --fixed-fps 30 -- --capture=captures --shots=4,8 --prefix=jeu --wave=1 --s
 # boutique : --wave=6 --shop-at=1.5
 # sans tirer (pour bien voir les ennemis) : --nofire
 # un menu : --menu=title (ou options, scores, over, pause)
+# vue VR simulée : --vr-sim --vr-mode=0 (confort) ou 1 (extrême)
 ```
 
 `--wave=6` démarre directement au vaisseau amiral.

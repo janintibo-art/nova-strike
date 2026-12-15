@@ -329,7 +329,11 @@ func _make_dust() -> void:
 
 
 ## Effet de saut hyperespace : la poussière file beaucoup plus vite et s'étire.
+var warp_amount := 0.0
+
+
 func set_warp(amount: float) -> void:
+	warp_amount = amount
 	warp = amount
 	_dust.speed_scale = 1.0 + amount * 5.0
 	(_dust.mesh as BoxMesh).size = Vector3(0.04 + amount * 0.04, 0.04 + amount * 0.04, 2.2 + amount * 30.0)

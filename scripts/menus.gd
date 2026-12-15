@@ -11,6 +11,7 @@ const DIFFS := ["FACILE", "NORMAL", "DIFFICILE"]
 ## Multiplicateurs par difficulté : force des ennemis, dégâts reçus.
 const DIFF_ENEMY := [0.75, 1.0, 1.3]
 const DIFF_DAMAGE := [0.7, 1.0, 1.3]
+const VR_MODES := ["CONFORT", "EXTRÊME"]
 const MAX_SCORES := 10
 
 var game: Node
@@ -24,6 +25,9 @@ var music_vol := 8
 var sfx_vol := 8
 var difficulty := 1
 var shake := true
+# Réglages VR
+var vr_mode := 0
+var vr_hand := false
 
 # Meilleurs scores : [{score, sector, wave, date}], du meilleur au moins bon.
 var scores: Array = []
@@ -33,6 +37,7 @@ var _options_back := "title"
 var _opened_frame := -1
 var _stick := 0.0
 var _trigger_held := true
+var _back_held := true
 
 
 func _ready() -> void:
@@ -49,6 +54,9 @@ func _load() -> void:
 		sfx_vol = int(cfg.get_value("options", "effets", sfx_vol))
 		difficulty = int(cfg.get_value("options", "difficulte", difficulty))
 		shake = bool(cfg.get_value("options", "secousses", shake))
+		vr_mode = clampi(int(cfg.get_value("vr", "mode", vr_mode)), 0, VR_MODES.size() - 1)
+		vr_hand = bool(cfg.get_value("vr", "main", vr_hand))
+		difficulty = clampi(difficulty, 0, DIFFS.size() - 1)
 	var sc := ConfigFile.new()
 	if sc.load(SCORES_PATH) == OK:
 		scores = sc.get_value("scores", "liste", [])
@@ -65,6 +73,8 @@ func save_options() -> void:
 	cfg.set_value("options", "effets", sfx_vol)
 	cfg.set_value("options", "difficulte", difficulty)
 	cfg.set_value("options", "secousses", shake)
+	cfg.set_value("vr", "mode", vr_mode)
+	cfg.set_value("vr", "main", vr_hand)
 	cfg.save(OPTIONS_PATH)
 
 
@@ -117,8 +127,11 @@ func open(id: String) -> void:
 		sel = _rows().size() - 1
 	_opened_frame = Engine.get_process_frames()
 	_trigger_held = true
+	_back_held = true
 	var touch: bool = game._is_touch
 	var help := "Toucher une ligne pour la choisir" if touch else "Haut / Bas : choisir   Gauche / Droite : régler   Espace / A : valider   Échap : retour"
+	if game.xr_active:
+		help = "Stick : choisir et régler   Gâchette : valider   Bouton B : retour"
 	hud.open_menu(_title(), help)
 	hud.set_menu_shift(250.0 if id == "title" else 0.0)
 	refresh()
@@ -170,6 +183,8 @@ func _rows() -> Array:
 				_row("VOLUME DES EFFETS", "", "< %d / 10 >" % sfx_vol),
 				_row("DIFFICULTÉ", "", "< %s >" % DIFFS[difficulty]),
 				_row("SECOUSSES DE L'ÉCRAN", "", "< %s >" % ("OUI" if shake else "NON")),
+				_row("MODE VR", "", "< %s >" % VR_MODES[vr_mode]),
+				_row("PILOTAGE VR", "", "< %s >" % ("MAIN" if vr_hand else "STICK")),
 				_row("RETOUR"),
 			]
 		"pause":
@@ -198,7 +213,10 @@ func _desc() -> String:
 		"options":
 			return ["Musique du jeu (M coupe la musique en partie).", "Tirs, explosions et sons des menus.",
 				"Facile : ennemis plus lents et moins de dégâts. Difficile : l'inverse.",
-				"Tremblement de la caméra lors des explosions (à couper si la VR te donne mal au cœur).", ""][sel]
+				"Tremblement de la caméra lors des explosions (en VR : seulement en mode Extrême).",
+				"Confort : vue fixe, vignette quand ça bouge vite, rien ne tremble. Extrême : collé au vaisseau, roulis, secousses, pour les sensations.",
+				"Stick : le vaisseau se pilote au stick. Main : il suit ta main droite et tire là où tu pointes (gâchette).",
+				""][sel]
 		"shop":
 			return game.shop_desc(sel)
 		"title":
@@ -294,6 +312,12 @@ func _change_option(dir: int) -> void:
 		2: difficulty = wrapi(difficulty + step, 0, DIFFS.size())
 		3: shake = not shake
 		4:
+			vr_mode = wrapi(vr_mode + step, 0, VR_MODES.size())
+			game.apply_vr_mode()
+		5:
+			vr_hand = not vr_hand
+			game.recenter()
+		6:
 			if dir == 0:
 				back()
 			return
@@ -353,3 +377,7 @@ func _process(delta: float) -> void:
 		if b.x == 1 and not _trigger_held:
 			activate(0)
 		_trigger_held = b.x == 1
+		var back_now: bool = game.xr_back_pressed()
+		if back_now and not _back_held:
+			back()
+		_back_held = back_now
