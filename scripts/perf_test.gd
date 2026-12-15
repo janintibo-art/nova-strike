@@ -48,7 +48,7 @@ func _ready() -> void:
 	_stamp = Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")
 	_csv = FileAccess.open("%s/%s_%s.csv" % [log_dir, label_name, _stamp], FileAccess.WRITE)
 	if _csv:
-		_csv.store_line("temps_s;ips;ms_moyen;ms_pire;images_en_retard;etat;vague;mode_vr;graphismes")
+		_csv.store_line("temps_s;ips;ms_moyen;ms_pire;images_en_retard;etat;vague;mode_vr;graphismes;gpu_ms;definition_pct")
 	_canvas = CanvasLayer.new()
 	_canvas.layer = 120
 	add_child(_canvas)
@@ -146,6 +146,11 @@ var _f3_held := false
 var _last_summary := 0.0
 
 
+func g_get(prop: String):
+	var g := get_tree().current_scene
+	return g.get(prop) if g != null else null
+
+
 func _flush_second() -> void:
 	var n := _second.size()
 	var tot := 0.0
@@ -162,12 +167,14 @@ func _flush_second() -> void:
 	var info := _game_info()
 	_last_info = info
 	if _csv:
-		_csv.store_line("%d;%.1f;%.2f;%.2f;%d;%s;%s;%s;%s" % [int(_elapsed), ips, avg, worst, late, info[0], info[1], info[2], info[3]])
+		var gm = g_get("gpu_ms")
+		_csv.store_line("%d;%.1f;%.2f;%.2f;%d;%s;%s;%s;%s;%.2f;%d" % [int(_elapsed), ips, avg, worst, late, info[0], info[1], info[2], info[3], gm if gm != null else 0.0, roundi(get_viewport().scaling_3d_scale * 100.0)])
 		_csv.flush()
 	var col := "OK"
 	if ips < _target_hz * 0.9 or late > 2:
 		col = "SACCADES"
-	_text = "%d IPS  (cible %d)\n%.1f ms  pire %.1f ms\n%s  %s  %s" % [roundi(ips), roundi(_target_hz), avg, worst, col, info[2].to_upper(), info[3]]
+	var gpu = g_get("gpu_ms")
+	_text = "%d IPS  (cible %d)\n%.1f ms  pire %.1f ms\nGPU %.1f ms  définition %d %%\n%s  %s  %s" % [roundi(ips), roundi(_target_hz), avg, worst, gpu if gpu != null else 0.0, roundi(get_viewport().scaling_3d_scale * 100.0), col, info[2].to_upper(), info[3]]
 	_second.clear()
 	_label2d.text = _text
 	_label3d.text = _text

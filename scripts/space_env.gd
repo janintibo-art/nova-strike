@@ -595,17 +595,19 @@ func _process(delta: float) -> void:
 		p.position.z += delta * 2.0
 
 
-func apply_quality(q: int) -> void:
+func apply_quality(q: int, vr: bool = false) -> void:
 	var changed := q != quality
 	quality = q
+	# En VR, deux images (une par œil) à 72-120 par seconde : effets d'écran allégés.
 	_env.ssao_enabled = q >= 2
 	_env.ssao_radius = 1.6
 	_env.ssao_intensity = 1.6
-	_env.ssil_enabled = q >= 3
+	_env.ssil_enabled = q >= 3 and not vr
 	_env.ssil_intensity = 0.8
+	var ultra := q >= 3 and not vr
 	RenderingServer.environment_set_ssao_quality(
-		RenderingServer.ENV_SSAO_QUALITY_ULTRA if q >= 3 else RenderingServer.ENV_SSAO_QUALITY_MEDIUM,
-		q < 3, 0.5, 2, 50.0, 300.0)
+		RenderingServer.ENV_SSAO_QUALITY_ULTRA if ultra else RenderingServer.ENV_SSAO_QUALITY_MEDIUM,
+		not ultra, 0.5, 2, 50.0, 300.0)
 	RenderingServer.environment_glow_set_use_bicubic_upscale(q >= 2)
 	_sun.shadow_enabled = q >= 1 and not OS.has_feature("mobile")
 	_sun.directional_shadow_max_distance = 80.0 if q < 3 else 140.0

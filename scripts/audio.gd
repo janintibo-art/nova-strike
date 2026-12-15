@@ -18,6 +18,11 @@ var _music_track := ""
 var _streams := {}
 var _last_play := {}
 var _duck_tween: Tween
+## Fondu de musique en cours : arrêté avant d'en lancer un autre, sinon l'ancien
+## fondu finissait par couper la nouvelle musique (plus de musique après une mort / un menu).
+var _music_tween: Tween
+const MUSIC_TRACKS := ["titre", "combat", "boss"]
+var _music_cache := {}
 var music_on := true
 
 
@@ -40,6 +45,12 @@ func _ready() -> void:
 		_pool_2d.append(p)
 	_music_a = _music_player()
 	_music_b = _music_player()
+	# Les musiques (gros fichiers) se chargent en arrière-plan dès le démarrage :
+	# plus de saut d'image au titre, à l'arsenal ou au début d'une vague.
+	for t in MUSIC_TRACKS:
+		var path := "res://assets/music/%s.wav" % t
+		if ResourceLoader.exists(path):
+			ResourceLoader.load_threaded_request(path, "AudioStream")
 
 
 func _music_player() -> AudioStreamPlayer:
@@ -143,16 +154,30 @@ func music(track: String, fade: float = 1.5) -> void:
 	if track == _music_track:
 		return
 	_music_track = track
+	if _music_tween != null:
+		_music_tween.kill()
+		_music_tween = null
 	if track == "":
 		# Silence : la musique s'éteint en fondu.
-		var out := create_tween()
-		out.tween_property(_music_a, "volume_db", -80.0, fade)
-		out.tween_callback(_music_a.stop)
+		var cur := _music_a
+		_music_tween = create_tween().set_parallel(true)
+		_music_tween.tween_property(_music_a, "volume_db", -80.0, fade)
+		_music_tween.tween_property(_music_b, "volume_db", -80.0, fade)
+		_music_tween.chain().tween_callback(func():
+			if _music_track == "":
+				cur.stop()
+				_music_b.stop())
 		return
 	var path := "res://assets/music/%s.wav" % track
 	if not ResourceLoader.exists(path):
 		return
-	var stream: AudioStream = load(path)
+	var stream: AudioStream = _music_cache.get(track)
+	if stream == null:
+		if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			stream = ResourceLoader.load_threaded_get(path)
+		else:
+			stream = load(path)
+		_music_cache[track] = stream
 	if stream is AudioStreamWAV:
 		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		stream.loop_begin = 0
@@ -163,10 +188,13 @@ func music(track: String, fade: float = 1.5) -> void:
 	_music_a.stream = stream
 	_music_a.volume_db = -40.0
 	_music_a.play()
-	var tw := create_tween().set_parallel(true)
-	tw.tween_property(_music_a, "volume_db", MUSIC_DB if music_on else -80.0, fade)
-	tw.tween_property(_music_b, "volume_db", -80.0, fade)
-	tw.chain().tween_callback(_music_b.stop)
+	var fading := _music_b
+	_music_tween = create_tween().set_parallel(true)
+	_music_tween.tween_property(_music_a, "volume_db", MUSIC_DB if music_on else -80.0, fade)
+	_music_tween.tween_property(fading, "volume_db", -80.0, fade)
+	_music_tween.chain().tween_callback(func():
+		if fading != _music_a:
+			fading.stop())
 
 
 ## Baisse brièvement la musique (grosse explosion, mort du joueur).

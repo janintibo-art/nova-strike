@@ -447,12 +447,55 @@ func apply_graphics() -> void:
 	var msaa: Array = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X]
 	vp.msaa_3d = msaa[mini(q, 2)] if xr_active and q == 3 else msaa[q]
 	# Au-dessus de 1 : l'image est calculée plus grande puis réduite (suréchantillonnage, très net).
-	var scale: Array = [0.85, 1.0, 1.15, 1.35] if xr_active else [0.8, 1.0, 1.0, 1.5]
+	var scale: Array = [0.85, 1.0, 1.2, 1.3] if xr_active else [0.8, 1.0, 1.0, 1.5]
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = scale[q]
+	# En VR (HAUT et EXTRA), la définition s'ajuste toute seule pour rester à la fréquence du casque.
+	gfx_max_scale = scale[q]
+	gfx_min_scale = 0.8 if q >= 2 else scale[q]
+	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED if q == 3 else Viewport.SCREEN_SPACE_AA_FXAA
 	vp.mesh_lod_threshold = [2.0, 1.0, 0.5, 0.0][q]
-	env.apply_quality(q)
+	env.apply_quality(q, xr_active)
+
+
+var gfx_max_scale := 1.0
+var gfx_min_scale := 1.0
+## Temps de calcul de la carte graphique par image (ms), mesuré chaque seconde.
+var gpu_ms := 0.0
+var _gfx_clock := 0.0
+var _gfx_frames := 0
+var _gfx_slow := 0
+
+
+## Définition automatique (VR, HAUT et EXTRA) : baisse si la carte graphique n'a plus le temps,
+## remonte quand elle a de la marge. Les images en retard comptent aussi (si la mesure manque).
+func _update_dynamic_res(delta: float) -> void:
+	var vp := get_viewport()
+	var hz := 72.0
+	var xr := XRServer.find_interface("OpenXR")
+	if xr != null and xr.is_initialized() and xr.has_method("get_display_refresh_rate"):
+		hz = maxf(xr.get_display_refresh_rate(), 30.0)
+	var budget := 1000.0 / hz
+	_gfx_clock += delta
+	_gfx_frames += 1
+	if delta * 1000.0 > budget * 1.4:
+		_gfx_slow += 1
+	if _gfx_clock < 1.0:
+		return
+	gpu_ms = RenderingServer.viewport_get_measured_render_time_gpu(vp.get_viewport_rid())
+	var slow := float(_gfx_slow) / maxf(_gfx_frames, 1)
+	_gfx_clock = 0.0
+	_gfx_frames = 0
+	_gfx_slow = 0
+	if gfx_min_scale >= gfx_max_scale or not xr_active:
+		return
+	var s := vp.scaling_3d_scale
+	if slow > 0.3 or gpu_ms > budget * 0.85:
+		s -= 0.1 if slow > 0.3 else 0.05
+	elif gpu_ms > 0.0 and gpu_ms < budget * 0.55 and slow < 0.02:
+		s += 0.05
+	vp.scaling_3d_scale = clampf(s, gfx_min_scale, gfx_max_scale)
 
 
 func apply_vr_mode() -> void:
@@ -1543,6 +1586,7 @@ func _process(delta: float) -> void:
 		_update_capture(delta)
 		return
 	_update_camera(delta)
+	_update_dynamic_res(delta)
 	if xr_active:
 		_update_vr(delta)
 	if state != "play":
