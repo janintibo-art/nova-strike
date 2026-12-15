@@ -23,6 +23,7 @@ sont sur la page **Releases → « dernier »** :
 | Action | Clavier | Manette | Téléphone | VR |
 |---|---|---|---|---|
 | Déplacer | Flèches ou ZQSD | Stick gauche | Glisser le doigt | Stick |
+| Avancer / reculer | T / G (ou Page haut / bas) | Stick droit haut / bas | | Stick droit avant / arrière (ou avancer la main) |
 | Tirer | Espace | A / RB / gâchette droite | Automatique | Gâchette |
 | Super tir | B ou Maj | B / gâchette gauche | Bouton SUPER | A/X ou poignée |
 | Arme spéciale | E ou F | Y | Bouton SPÉCIAL | Y manette gauche |
@@ -66,6 +67,9 @@ sont sur la page **Releases → « dernier »** :
 - **Menu principal** : jouer, options, meilleurs scores, quitter.
 - **Options** (gardées entre deux parties) : volume de la musique, volume des effets,
   difficulté (facile / normal / difficile), secousses de l'écran.
+- **Graphismes** (dans Options) : BAS (petites machines), NORMAL, HAUT (occlusion ambiante,
+  ombres douces, plus de décor) et EXTRA (tout au maximum : image suréchantillonnée, anticrénelage 8x,
+  éclairage indirect, ombres ultra, décor 2,4 fois plus dense, modèles toujours en pleine définition).
 - **Pause** (Échap / Start) : reprendre, options, quitter la partie.
 - **Meilleurs scores** : les 10 meilleures parties avec le secteur et la vague atteints.
 - Au clavier ou à la manette : haut/bas pour choisir, gauche/droite pour régler, Espace ou A pour valider,

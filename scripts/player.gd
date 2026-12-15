@@ -4,10 +4,14 @@ extends Node3D
 ## flammes des réacteurs, bouclier et clignotement d'invincibilité.
 
 const MODEL := preload("res://assets/models/player_ship.glb")
-const BOUNDS := Vector2(10.0, 5.5)
+const BOUNDS := Vector2(12.5, 7.0)
+## Avancer / reculer : profondeur permise (z), devant (négatif) et derrière.
+const DEPTH := Vector2(-12.0, 3.0)
 const SPEED := 16.0
+const DEPTH_SPEED := 13.0
 
 var velocity := Vector2.ZERO
+var velocity_z := 0.0
 var radius := 0.9
 var invulnerable := 0.0
 var _model: Node3D
@@ -107,12 +111,25 @@ func _engine_flame() -> CPUParticles3D:
 	return p
 
 
-func move(input: Vector2, delta: float) -> void:
+func move(input: Vector2, delta: float, depth: float = 0.0) -> void:
 	var target := input.limit_length(1.0) * SPEED
 	velocity = velocity.lerp(target, clampf(delta * 9.0, 0.0, 1.0))
 	position.x = clampf(position.x + velocity.x * delta, -BOUNDS.x, BOUNDS.x)
 	position.y = clampf(position.y + velocity.y * delta, -BOUNDS.y, BOUNDS.y)
+	_move_depth(clampf(depth, -1.0, 1.0) * DEPTH_SPEED, delta)
 	_bank()
+
+
+## depth > 0 : avancer (vers les ennemis), < 0 : reculer.
+func _move_depth(speed: float, delta: float) -> void:
+	velocity_z = lerpf(velocity_z, -speed, clampf(delta * 7.0, 0.0, 1.0))
+	position.z = clampf(position.z + velocity_z * delta, DEPTH.x, DEPTH.y)
+
+
+## Profondeur visée (pilotage à la main) : le vaisseau avance quand la main avance.
+func move_depth_to(z: float, delta: float) -> void:
+	z = clampf(z, DEPTH.x, DEPTH.y)
+	position.z = move_toward(position.z, z, DEPTH_SPEED * 1.6 * delta)
 
 
 ## Déplacement direct vers un point (pilotage au doigt ou à la manette VR).
@@ -131,7 +148,7 @@ func _bank() -> void:
 	if _roll_t > 0.0:
 		return
 	_model.rotation.z = lerp_angle(_model.rotation.z, -velocity.x * 0.045, 0.2)
-	_model.rotation.x = lerp_angle(_model.rotation.x, velocity.y * 0.025, 0.2)
+	_model.rotation.x = lerp_angle(_model.rotation.x, velocity.y * 0.025 + velocity_z * 0.012, 0.2)
 
 
 func _process(delta: float) -> void:

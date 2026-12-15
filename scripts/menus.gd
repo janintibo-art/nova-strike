@@ -12,6 +12,8 @@ const DIFFS := ["FACILE", "NORMAL", "DIFFICILE"]
 const DIFF_ENEMY := [0.75, 1.0, 1.3]
 const DIFF_DAMAGE := [0.7, 1.0, 1.3]
 const VR_MODES := ["CONFORT", "EXTRÊME"]
+## Qualité graphique : BAS (machines modestes) à EXTRA (tout au maximum, image suréchantillonnée).
+const GFX := ["BAS", "NORMAL", "HAUT", "EXTRA"]
 const MAX_SCORES := 10
 
 var game: Node
@@ -25,6 +27,7 @@ var music_vol := 8
 var sfx_vol := 8
 var difficulty := 1
 var shake := true
+var graphics := 1
 # Réglages VR
 var vr_mode := 0
 var vr_hand := false
@@ -56,6 +59,7 @@ func _load() -> void:
 		sfx_vol = int(cfg.get_value("options", "effets", sfx_vol))
 		difficulty = int(cfg.get_value("options", "difficulte", difficulty))
 		shake = bool(cfg.get_value("options", "secousses", shake))
+		graphics = clampi(int(cfg.get_value("options", "graphismes", graphics)), 0, GFX.size() - 1)
 		vr_mode = clampi(int(cfg.get_value("vr", "mode", vr_mode)), 0, VR_MODES.size() - 1)
 		vr_hand = bool(cfg.get_value("vr", "main", vr_hand))
 		view_inside = bool(cfg.get_value("vr", "interieur", view_inside))
@@ -76,6 +80,7 @@ func save_options() -> void:
 	cfg.set_value("options", "effets", sfx_vol)
 	cfg.set_value("options", "difficulte", difficulty)
 	cfg.set_value("options", "secousses", shake)
+	cfg.set_value("options", "graphismes", graphics)
 	cfg.set_value("vr", "mode", vr_mode)
 	cfg.set_value("vr", "main", vr_hand)
 	cfg.set_value("vr", "interieur", view_inside)
@@ -203,6 +208,7 @@ func _rows() -> Array:
 				_row("VOLUME DES EFFETS", "", "< %d / 10 >" % sfx_vol),
 				_row("DIFFICULTÉ", "", "< %s >" % DIFFS[difficulty]),
 				_row("SECOUSSES DE L'ÉCRAN", "", "< %s >" % ("OUI" if shake else "NON")),
+				_row("GRAPHISMES", "", "< %s >" % GFX[graphics]),
 				_row("VUE", "", "< %s >" % ("INTÉRIEURE" if view_inside else "EXTÉRIEURE")),
 				_row("MODE VR", "", "< %s >" % VR_MODES[vr_mode]),
 				_row("PILOTAGE VR", "", "< %s >" % ("MAIN" if vr_hand else "STICK")),
@@ -361,15 +367,18 @@ func _change_option(dir: int) -> void:
 		2: difficulty = wrapi(difficulty + step, 0, DIFFS.size())
 		3: shake = not shake
 		4:
+			graphics = wrapi(graphics + step, 0, GFX.size())
+			game.apply_graphics()
+		5:
 			game.toggle_view()
 			return
-		5:
+		6:
 			vr_mode = wrapi(vr_mode + step, 0, VR_MODES.size())
 			game.apply_vr_mode()
-		6:
+		7:
 			vr_hand = not vr_hand
 			game.recenter()
-		7:
+		8:
 			if dir == 0:
 				back()
 			return

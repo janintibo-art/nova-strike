@@ -126,6 +126,7 @@ var _capture_idx := 0
 var _capture_super_at := -1.0
 var _capture_warp_at := -1.0
 var _capture_shop_at := -1.0
+var _capture_depth := 0.0
 var _capture_nofire := false
 var _capture_menu := ""
 var _capture_victory_at := -1.0
@@ -168,6 +169,7 @@ func _ready() -> void:
 
 	_setup_view()
 	_parse_args()
+	apply_graphics()
 
 	if capture_dir != "" and _capture_menu != "":
 		_capture_menus()
@@ -192,6 +194,8 @@ func _setup_input() -> void:
 		"pause": [KEY_ESCAPE, KEY_P],
 		"roll": [KEY_R, KEY_L],
 		"view": [KEY_V, KEY_C],
+		"forward": [KEY_T, KEY_PAGEUP],
+		"backward": [KEY_G, KEY_PAGEDOWN],
 	}
 	var pads := {
 		"fire": [JOY_BUTTON_A, JOY_BUTTON_RIGHT_SHOULDER],
@@ -219,6 +223,8 @@ func _setup_input() -> void:
 		"move_right": [JOY_AXIS_LEFT_X, 1.0],
 		"move_up": [JOY_AXIS_LEFT_Y, -1.0],
 		"move_down": [JOY_AXIS_LEFT_Y, 1.0],
+		"forward": [JOY_AXIS_RIGHT_Y, -1.0],
+		"backward": [JOY_AXIS_RIGHT_Y, 1.0],
 	}
 	for action in axes:
 		var e := InputEventJoypadMotion.new()
@@ -258,6 +264,10 @@ func _parse_args() -> void:
 			menus.view_inside = true
 		elif arg == "--outside":
 			menus.view_inside = false
+		elif arg.begins_with("--depth="):
+			_capture_depth = float(arg.substr(8))
+		elif arg.begins_with("--gfx="):
+			menus.graphics = clampi(int(arg.substr(6)), 0, Menus.GFX.size() - 1)
 		elif arg.begins_with("--vr-mode="):
 			menus.vr_mode = int(arg.substr(10))
 		elif arg.begins_with("--menu="):
@@ -429,6 +439,22 @@ func _update_vr(delta: float) -> void:
 	_xr_menu_held = menu_now
 
 
+## Qualité graphique (Options > GRAPHISMES) : anticrénelage, définition de l'image,
+## détail des modèles, ombres, occlusion ambiante et densité du décor.
+func apply_graphics() -> void:
+	var q: int = menus.graphics
+	var vp := get_viewport()
+	var msaa: Array = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X]
+	vp.msaa_3d = msaa[mini(q, 2)] if xr_active and q == 3 else msaa[q]
+	# Au-dessus de 1 : l'image est calculée plus grande puis réduite (suréchantillonnage, très net).
+	var scale: Array = [0.85, 1.0, 1.15, 1.35] if xr_active else [0.8, 1.0, 1.0, 1.5]
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = scale[q]
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED if q == 3 else Viewport.SCREEN_SPACE_AA_FXAA
+	vp.mesh_lod_threshold = [2.0, 1.0, 0.5, 0.0][q]
+	env.apply_quality(q)
+
+
 func apply_vr_mode() -> void:
 	if not xr_active:
 		return
@@ -469,6 +495,7 @@ func _hand_pilot(delta: float) -> bool:
 		_hand_rest_set = true
 	var off := c.position - _hand_rest
 	player.move_to(Vector2(off.x, off.y) * 16.0 + Vector2(0, -1.0), delta)
+	player.move_depth_to(off.z * 30.0, delta)
 	var dir := -c.global_basis.z
 	# Visée limitée à un cône de 30 degrés vers l'avant.
 	var fwd := Vector3(0, 0, -1)
@@ -1466,12 +1493,27 @@ func start_from_menu() -> void:
 func _input_vector() -> Vector2:
 	var v := Input.get_vector("move_left", "move_right", "move_down", "move_up")
 	if xr_active:
-		for c in [_xr_right, _xr_left]:
-			if c != null and c.get_is_active():
-				var s: Vector2 = c.get_vector2("primary")
-				if s.length() > 0.15:
-					v += s
+		# Stick gauche : haut / bas / côtés. Stick droit : côtés (la profondeur est dans _depth_input).
+		if _xr_left != null and _xr_left.get_is_active():
+			var s: Vector2 = _xr_left.get_vector2("primary")
+			if s.length() > 0.15:
+				v += s
+		if _xr_right != null and _xr_right.get_is_active():
+			var r: Vector2 = _xr_right.get_vector2("primary")
+			if absf(r.x) > 0.2:
+				v.x += r.x
 	return v
+
+
+## Avancer (+1) / reculer (-1) : T et G (ou Page haut / bas), stick droit de la manette,
+## stick droit avant / arrière en VR.
+func _depth_input() -> float:
+	var d := Input.get_axis("backward", "forward")
+	if xr_active and _xr_right != null and _xr_right.get_is_active():
+		var r: Vector2 = _xr_right.get_vector2("primary")
+		if absf(r.y) > 0.2:
+			d += r.y
+	return clampf(d, -1.0, 1.0)
 
 
 func _xr_buttons() -> Vector2i:
@@ -1545,7 +1587,7 @@ func _process(delta: float) -> void:
 	elif _touch_active:
 		player.move_to(_touch_target, delta)
 	else:
-		player.move(_input_vector(), delta)
+		player.move(_input_vector(), delta, _depth_input())
 
 	_fire_cooldown -= delta
 	if fire and _fire_cooldown <= 0.0:
@@ -1584,9 +1626,9 @@ func _update_camera(delta: float) -> void:
 			camera.position += Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * k * 0.15
 		return
 	camera.fov = 68.0
-	var target_pos := Vector3(p.x * 0.45, p.y * 0.45 + 5.5, 12.0)
+	var target_pos := Vector3(p.x * 0.45, p.y * 0.45 + 5.5, 12.0 + p.z * 0.8)
 	camera.position = camera.position.lerp(target_pos, clampf(delta * 5.0, 0.0, 1.0))
-	var look := Vector3(p.x * 0.6, p.y * 0.5 - 0.5, -28.0)
+	var look := Vector3(p.x * 0.6, p.y * 0.5 - 0.5, -28.0 + p.z)
 	camera.look_at(look, Vector3.UP)
 	if state == "ending":
 		# Fin : derrière le vaisseau vainqueur, tourné vers le trou noir du Noyau.
@@ -1627,6 +1669,7 @@ func _autopilot(delta: float) -> void:
 	if _trench != null:
 		goal = _trench.safe_point()
 	player.move_to(goal, delta)
+	player.move_depth_to(_capture_depth, delta)
 	if _capture_warp_at >= 0.0 and _capture_clock >= _capture_warp_at:
 		_capture_warp_at = -1.0
 		_warp_to(env.sector + 1)

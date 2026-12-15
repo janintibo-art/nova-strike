@@ -27,6 +27,7 @@ var _very_late := 0
 var _frames := 0
 var _worst_ms := 0.0
 var _worst_where := ""
+var _last_info := ["", "", "", ""]
 
 
 func _ready() -> void:
@@ -47,7 +48,7 @@ func _ready() -> void:
 	_stamp = Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")
 	_csv = FileAccess.open("%s/%s_%s.csv" % [log_dir, label_name, _stamp], FileAccess.WRITE)
 	if _csv:
-		_csv.store_line("temps_s;ips;ms_moyen;ms_pire;images_en_retard;etat;vague;mode_vr")
+		_csv.store_line("temps_s;ips;ms_moyen;ms_pire;images_en_retard;etat;vague;mode_vr;graphismes")
 	_canvas = CanvasLayer.new()
 	_canvas.layer = 120
 	add_child(_canvas)
@@ -83,10 +84,10 @@ func _update_target() -> void:
 
 func _game_info() -> Array:
 	if not is_inside_tree():
-		return ["", "", ""]
+		return ["", "", "", ""]
 	var g := get_tree().current_scene
 	if g == null:
-		return ["", "", ""]
+		return ["", "", "", ""]
 	var st = g.get("state")
 	var wv = g.get("wave")
 	var m = g.get("menus")
@@ -95,7 +96,10 @@ func _game_info() -> Array:
 		mode = "extreme" if (m != null and m.get("vr_mode") == 1) else "confort"
 	else:
 		mode = "ecran"
-	return [str(st) if st != null else "", str(int(wv) + 1) if wv != null else "", mode]
+	var gfx := ""
+	if m != null and m.get("graphics") != null:
+		gfx = Menus.GFX[m.graphics]
+	return [str(st) if st != null else "", str(int(wv) + 1) if wv != null else "", mode, gfx]
 
 
 func _process(delta: float) -> void:
@@ -108,6 +112,11 @@ func _process(delta: float) -> void:
 	else:
 		_f3_held = false
 	var real := delta
+	# Casque retiré ou en veille : le jeu n'est plus cadencé par le casque, on ne compte pas.
+	var g := get_tree().current_scene
+	if g != null and g.get("xr_active") == true and get_viewport().use_xr and real * 1000.0 < 500.0 / _target_hz:
+		_follow_camera()
+		return
 	_elapsed += real
 	_tick += real
 	_frames += 1
@@ -151,13 +160,14 @@ func _flush_second() -> void:
 	var avg := tot / maxf(n, 1)
 	var ips := 1000.0 / maxf(avg, 0.001)
 	var info := _game_info()
+	_last_info = info
 	if _csv:
-		_csv.store_line("%d;%.1f;%.2f;%.2f;%d;%s;%s;%s" % [int(_elapsed), ips, avg, worst, late, info[0], info[1], info[2]])
+		_csv.store_line("%d;%.1f;%.2f;%.2f;%d;%s;%s;%s;%s" % [int(_elapsed), ips, avg, worst, late, info[0], info[1], info[2], info[3]])
 		_csv.flush()
 	var col := "OK"
 	if ips < _target_hz * 0.9 or late > 2:
 		col = "SACCADES"
-	_text = "%d IPS  (cible %d)\n%.1f ms  pire %.1f ms\n%s  %s" % [roundi(ips), roundi(_target_hz), avg, worst, col, info[2].to_upper()]
+	_text = "%d IPS  (cible %d)\n%.1f ms  pire %.1f ms\n%s  %s  %s" % [roundi(ips), roundi(_target_hz), avg, worst, col, info[2].to_upper(), info[3]]
 	_second.clear()
 	_label2d.text = _text
 	_label3d.text = _text
@@ -213,10 +223,12 @@ func _write_summary() -> void:
 	elif late_pct > 1.0 or low1 < _target_hz * 0.85:
 		verdict = "CORRECT (quelques à-coups)"
 	var info := _game_info()
+	if info[2] == "":
+		info = _last_info
 	var t := []
 	t.append("NOVA STRIKE - TEST DE FLUIDITÉ")
 	t.append("Test : %s   (%s)" % [label_name, _stamp.replace("_", " ")])
-	t.append("Affichage : %s   Carte graphique : %s" % [info[2], RenderingServer.get_video_adapter_name()])
+	t.append("Affichage : %s   Graphismes : %s   Carte graphique : %s" % [info[2], info[3], RenderingServer.get_video_adapter_name()])
 	t.append("Durée : %d s   Images : %d" % [int(_elapsed), n])
 	t.append("")
 	t.append("Fréquence visée : %d images/s (%.1f ms par image)" % [roundi(_target_hz), 1000.0 / _target_hz])

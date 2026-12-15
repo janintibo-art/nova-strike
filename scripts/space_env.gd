@@ -181,6 +181,10 @@ var _black_hole: Node3D
 var _world: World
 var _world_sky: ShaderMaterial
 var warp := 0.0
+## Qualité graphique (0 BAS à 3 EXTRA) : densité du décor, ombres, occlusion ambiante.
+var quality := 1
+const ROCKS_MULT := [0.6, 1.0, 1.5, 2.4]
+const DUST_AMOUNT := [220, 400, 650, 1100]
 
 
 func _ready() -> void:
@@ -297,7 +301,7 @@ func apply_sector(index: int) -> void:
 	for r in _rocks:
 		r.queue_free()
 	_rocks.clear()
-	_make_background_rocks(s["rocks"])
+	_make_background_rocks(int(s["rocks"] * ROCKS_MULT[quality]))
 
 
 func _planet(radius: float, pos: Vector3, params: Dictionary, atmo: Color, atmo_i: float) -> Node3D:
@@ -589,3 +593,29 @@ func _process(delta: float) -> void:
 		var body: Node3D = p.get_meta("body")
 		body.rotate_y(delta * 0.01)
 		p.position.z += delta * 2.0
+
+
+func apply_quality(q: int) -> void:
+	var changed := q != quality
+	quality = q
+	_env.ssao_enabled = q >= 2
+	_env.ssao_radius = 1.6
+	_env.ssao_intensity = 1.6
+	_env.ssil_enabled = q >= 3
+	_env.ssil_intensity = 0.8
+	RenderingServer.environment_set_ssao_quality(
+		RenderingServer.ENV_SSAO_QUALITY_ULTRA if q >= 3 else RenderingServer.ENV_SSAO_QUALITY_MEDIUM,
+		q < 3, 0.5, 2, 50.0, 300.0)
+	RenderingServer.environment_glow_set_use_bicubic_upscale(q >= 2)
+	_sun.shadow_enabled = q >= 1 and not OS.has_feature("mobile")
+	_sun.directional_shadow_max_distance = 80.0 if q < 3 else 140.0
+	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 4096, 8192][q], true)
+	RenderingServer.directional_soft_shadow_filter_set_quality([
+		RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW,
+		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_ULTRA][q])
+	_dust.amount = DUST_AMOUNT[q]
+	if changed:
+		for r in _rocks:
+			r.queue_free()
+		_rocks.clear()
+		_make_background_rocks(int(SECTORS[sector]["rocks"] * ROCKS_MULT[q]))
