@@ -60,6 +60,7 @@ var capture_prefix := "capture"
 var _capture_clock := 0.0
 var _capture_idx := 0
 var _capture_super_at := -1.0
+var _capture_warp_at := -1.0
 
 
 func _ready() -> void:
@@ -159,6 +160,8 @@ func _parse_args() -> void:
 			wave = int(arg.substr(7)) - 1
 		elif arg.begins_with("--super-at="):
 			_capture_super_at = float(arg.substr(11))
+		elif arg.begins_with("--warp-at="):
+			_capture_warp_at = float(arg.substr(10))
 	if capture_dir != "" and capture_times.is_empty():
 		capture_times = [3.0, 7.0, 11.0]
 
@@ -280,6 +283,8 @@ func _start_game() -> void:
 	boss = null
 	hud.boss_bar.visible = false
 	_new_record = false
+	env.apply_sector(_sector_of(wave + 1))
+	env.set_warp(0.0)
 	player.visible = true
 	player.position = Vector3(0, -1.0, 0)
 	player.invulnerable = 0.0 if capture_dir != "" else 2.0
@@ -304,6 +309,10 @@ func _game_over() -> void:
 
 
 # ------------------------------------------------------------------ vagues
+func _sector_of(w: int) -> int:
+	return int((maxi(w, 1) - 1) / 6)
+
+
 func _next_wave() -> void:
 	wave += 1
 	difficulty = 1.0 + floor((wave - 1) / 6.0) * 0.6
@@ -311,6 +320,17 @@ func _next_wave() -> void:
 	_wave_clock = 0.0
 	var kind := wave % 6
 	var t := 1.5
+	var sec := _sector_of(wave)
+	if sec % SpaceEnv.SECTORS.size() != env.sector:
+		_warp_to(sec)
+		t += 3.0
+	# Chaque secteur a sa spécialité : astéroïdes dans la ceinture, intercepteurs près de la géante rouge.
+	if kind != 0 and sec % 3 == 1:
+		for i in 6:
+			_queue(t + 1.0 + i * 0.9, "asteroid", _rand_xy(), 3, randf() * 6.0)
+	if kind != 0 and sec % 3 == 2:
+		for i in 3:
+			_queue(t + 2.0 + i * 1.6, "interceptor", _rand_xy(), 2, randf() * 6.0)
 	match kind:
 		1:
 			for i in 8:
@@ -345,8 +365,23 @@ func _next_wave() -> void:
 	else:
 		audio.play_ui("wave_start", -8.0)
 	var title := "VAGUE %d" % wave
-	var sub := "ALERTE : VAISSEAU AMIRAL !" if kind == 0 else ""
+	var sub := ("ALERTE : %s !" % Enemy.BOSSES[sec % 3]["name"]) if kind == 0 else ""
+	if t > 4.0:
+		return
 	hud.message(title, sub, 2.2)
+
+
+## Saut hyperespace vers un nouveau secteur : la poussière s'étire, flash, nouveau décor.
+func _warp_to(sec: int) -> void:
+	var info: Dictionary = SpaceEnv.SECTORS[sec % SpaceEnv.SECTORS.size()]
+	hud.message("SECTEUR %d" % (sec + 1), info["name"], 3.5)
+	audio.play_ui("wave_start", -2.0, 0.7)
+	var tw := create_tween()
+	tw.tween_method(env.set_warp, 0.0, 1.0, 1.2).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func():
+		hud.flash(0.9, Color(0.8, 0.9, 1.0))
+		env.apply_sector(sec))
+	tw.tween_method(env.set_warp, 1.0, 0.0, 1.4).set_ease(Tween.EASE_OUT)
 
 
 func _queue(time: float, kind: String, xy: Vector2, pattern: int, phase: float) -> void:
@@ -369,7 +404,7 @@ func _update_waves(delta: float) -> void:
 func _spawn_enemy(kind: String, pos: Vector3, pattern: int, phase: float) -> void:
 	var e := Enemy.new()
 	e.player_ref = player
-	e.setup(kind, pos, pattern, phase, difficulty)
+	e.setup(kind, pos, pattern, phase, difficulty, _sector_of(wave) % 3)
 	e.fire_requested.connect(_on_enemy_fire)
 	actors.add_child(e)
 	enemies.append(e)
@@ -451,7 +486,11 @@ func _on_enemy_fire(e: Enemy, kind: String) -> void:
 				var dir := (target - e.global_position).normalized().rotated(Vector3.UP, a)
 				_enemy_orb(e.global_position + Vector3(0, 0, 3), dir * 30.0, Color(1.0, 0.55, 0.15))
 		"boss":
-			if randi() % 2 == 0:
+			if e.variant == 1:
+				_station_fire(e, target)
+			elif e.variant == 2:
+				_leviathan_fire(e, target)
+			elif randi() % 2 == 0:
 				for i in 14:
 					var ang := TAU * i / 14.0 + e.age
 					var dir := Vector3(cos(ang) * 0.32, sin(ang) * 0.2, 1.0).normalized()
@@ -461,6 +500,38 @@ func _on_enemy_fire(e: Enemy, kind: String) -> void:
 					var dir := (target - e.global_position).normalized().rotated(Vector3.UP, (k - 1) * 0.06)
 					_enemy_orb(e.global_position + Vector3(0, -1, 6), dir * 38.0, Color(1.0, 0.6, 0.1), 0.5)
 	audio.play_at("boss_shot" if kind == "boss" else "enemy_shot", e.global_position, -2.0 if kind == "boss" else -6.0, 1.0, 0.05)
+
+
+## Station anneau : spirale qui tourne, et de temps en temps une salve visée.
+func _station_fire(e: Enemy, target: Vector3) -> void:
+	for i in 6:
+		var ang := TAU * i / 6.0 + e.age * 1.7
+		var dir := Vector3(cos(ang) * 0.3, sin(ang) * 0.22, 1.0).normalized()
+		_enemy_orb(e.global_position + Vector3(cos(ang) * 6.0, sin(ang) * 6.0, 2), dir * 28.0, Color(0.3, 1.0, 0.5), 0.5)
+	if randi() % 3 == 0:
+		for k in 5:
+			var dir := (target - e.global_position).normalized().rotated(Vector3.UP, (k - 2) * 0.05)
+			_enemy_orb(e.global_position + Vector3(0, 0, 3), dir * 40.0, Color(1.0, 0.85, 0.2), 0.45)
+
+
+## Léviathan : éventail large, tirs des deux canons d'ailes, ou couronne de plasma.
+func _leviathan_fire(e: Enemy, target: Vector3) -> void:
+	match randi() % 3:
+		0:
+			for k in 9:
+				var dir := (target - e.global_position).normalized().rotated(Vector3.UP, (k - 4) * 0.07)
+				_enemy_orb(e.global_position + Vector3(0, -1, 6), dir * 32.0, Color(1.0, 0.5, 0.1), 0.5)
+		1:
+			for side in [-1.0, 1.0]:
+				var from := e.global_position + Vector3(6.5 * side, -0.5, 4)
+				for k in 3:
+					var dir := (target - from).normalized()
+					_enemy_orb(from + dir * k * 2.5, dir * 44.0, Color(1.0, 0.25, 0.1), 0.45)
+		_:
+			for i in 18:
+				var ang := TAU * i / 18.0
+				var dir := Vector3(cos(ang) * 0.4, sin(ang) * 0.25, 1.0).normalized()
+				_enemy_orb(e.global_position + Vector3(0, 0, 5), dir * 26.0, Color(1.0, 0.8, 0.3), 0.55)
 
 
 func _enemy_orb(pos: Vector3, vel: Vector3, col: Color, size: float = 0.4) -> void:
@@ -636,7 +707,7 @@ func _kill_enemy(e: Enemy, give_points: bool = true) -> void:
 	if e == boss:
 		boss = null
 		hud.boss_bar.visible = false
-		hud.message("VAISSEAU AMIRAL DÉTRUIT", "+%d" % e.points, 3.0)
+		hud.message("%s DÉTRUIT" % Enemy.BOSSES[e.variant]["name"], "+%d" % e.points, 3.0)
 	if big:
 		get_tree().create_timer(1.3).timeout.connect(e.queue_free)
 		e.visible = false
@@ -837,6 +908,9 @@ func _autopilot(delta: float) -> void:
 	if target != null:
 		goal = goal.lerp(Vector2(target.position.x, target.position.y), 0.7)
 	player.move_to(goal, delta)
+	if _capture_warp_at >= 0.0 and _capture_clock >= _capture_warp_at:
+		_capture_warp_at = -1.0
+		_warp_to(env.sector + 1)
 	if _capture_super_at >= 0.0 and _capture_clock >= _capture_super_at:
 		_capture_super_at = -1.0
 		super_charge = 100.0

@@ -274,6 +274,70 @@ def make_mothership():
     export("enemy_mothership")
 
 
+# ---------------------------------------------------------------- boss secteur 2 : station en anneau
+def make_station():
+    reset()
+    hull = material("coque_station", (0.42, 0.45, 0.4), 0.85, 0.3)
+    dark = material("sombre", (0.06, 0.07, 0.07), 0.8, 0.45)
+    core = material("coeur_vert", (0.1, 1.0, 0.5), 0.0, 0.3, (0.1, 1.0, 0.45), 12.0)
+    glow = material("feux", (1.0, 0.8, 0.2), 0.0, 0.4, (1.0, 0.75, 0.15), 8.0)
+    # Anneau principal dans le plan face au joueur (axe Y de Blender = profondeur).
+    bpy.ops.mesh.primitive_torus_add(major_radius=6.0, minor_radius=0.9, major_segments=48, minor_segments=12,
+                                     rotation=(math.pi / 2, 0, 0))
+    ring = bpy.context.active_object
+    assign(ring, hull)
+    shade(ring, True)
+    bpy.ops.mesh.primitive_torus_add(major_radius=6.0, minor_radius=0.95, major_segments=48, minor_segments=4,
+                                     rotation=(math.pi / 2, 0, 0), location=(0, 0.3, 0))
+    band = bpy.context.active_object
+    band.scale = (1, 1, 0.35)
+    assign(band, dark)
+    # Noyau et rayons.
+    sphere("noyau", (0, 0, 0), 1.6, core)
+    cyl("gaine", (0, 0, 0), 2.0, 2.4, dark, rot=(math.pi / 2, 0, 0), verts=12)
+    for k in range(6):
+        a = k * math.pi / 3
+        x, z = math.cos(a), math.sin(a)
+        spoke = cube("rayon%d" % k, (x * 3.8, 0, z * 3.8), (2.0, 0.25, 0.25), hull)
+        spoke.rotation_euler = (0, -a, 0)
+        cyl("tourelle%d" % k, (x * 6.0, 0.9, z * 6.0), 0.55, 0.8, dark, rot=(math.pi / 2, 0, 0))
+        sphere("canon%d" % k, (x * 6.0, 1.4, z * 6.0), 0.3, glow)
+    for k in range(24):
+        a = k * math.pi / 12
+        sphere("feu%d" % k, (math.cos(a) * 6.95, 0, math.sin(a) * 6.95), 0.12, glow)
+    export("boss_station")
+
+
+# ---------------------------------------------------------------- boss secteur 3 : Léviathan
+def make_leviathan():
+    reset()
+    hull = material("coque_lev", (0.18, 0.08, 0.1), 0.9, 0.28)
+    plate = material("ecailles", (0.45, 0.12, 0.1), 0.8, 0.35)
+    dark = material("sombre", (0.04, 0.03, 0.03), 0.8, 0.45)
+    eye = material("oeil", (1.0, 0.85, 0.2), 0.0, 0.3, (1.0, 0.8, 0.1), 16.0)
+    vein = material("veines", (1.0, 0.25, 0.05), 0.0, 0.4, (1.0, 0.2, 0.02), 7.0)
+    # Grande aile volante en forme de raie.
+    wing = wedge("aile", [(0.0, 5.5), (3.0, 3.0), (11.0, -1.0), (10.0, -2.5), (4.0, -2.0), (1.5, -5.0), (0.0, -4.0)], 0.8, hull)
+    mirror_x(wing)
+    for side in (-1, 1):
+        v = wedge("veine%d" % side, [(1.5 * side, 3.5), (9.5 * side, -1.2), (9.3 * side, -1.6), (1.5 * side, 2.9)], 0.9, vein)
+        for k in range(4):
+            sp = cone("pic%d_%d" % (side, k), ((3.0 + k * 2.0) * side, -0.5 - k * 0.3, 0.6), 0.35, 0.0, 1.8, plate, verts=4, smooth=False)
+            sp.rotation_euler = (-0.6, 0.0, 0.0)
+        cyl("canon%d" % side, (5.0 * side, 2.0, -0.2), 0.35, 2.5, dark, rot=(math.pi / 2, 0, 0), verts=8)
+        sphere("bout%d" % side, (5.0 * side, 3.3, -0.2), 0.3, vein)
+    body = sphere("corps", (0, 0, 0.3), 2.2, plate, scale=(1.0, 2.6, 0.7))
+    head = cone("tete", (0, 5.0, 0.2), 1.5, 0.2, 3.0, plate, rot=(-math.pi / 2, 0, 0), verts=8, smooth=True)
+    head.scale = (1.0, 0.6, 1.0)
+    for side in (-1, 1):
+        sphere("oeil%d" % side, (0.8 * side, 4.4, 0.7), 0.32, eye)
+    for k in range(5):
+        cone("dorsale%d" % k, (0, 2.5 - k * 1.4, 1.5), 0.45, 0.0, 1.6, plate, verts=4, smooth=False)
+    tail = cone("queue", (0, -6.5, 0), 0.9, 0.05, 5.0, hull, rot=(math.pi / 2, 0, 0), verts=8)
+    sphere("coeur", (0, -0.5, 1.0), 0.9, vein, scale=(1, 1.4, 0.6))
+    export("boss_leviathan")
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     make_player()
@@ -282,3 +346,5 @@ if __name__ == "__main__":
     make_cruiser()
     make_asteroid()
     make_mothership()
+    make_station()
+    make_leviathan()

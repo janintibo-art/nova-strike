@@ -2,6 +2,7 @@ class_name SpaceEnv
 extends Node3D
 ## Décor spatial : ciel procédural, soleil, planètes lointaines,
 ## astéroïdes de fond et poussière qui défile pour donner la vitesse.
+## Trois secteurs aux ambiances différentes, qu'on change avec apply_sector().
 
 const SKY_SHADER := preload("res://shaders/space_sky.gdshader")
 const PLANET_SHADER := preload("res://shaders/planet.gdshader")
@@ -9,77 +10,190 @@ const ATMO_SHADER := preload("res://shaders/atmosphere.gdshader")
 const RING_SHADER := preload("res://shaders/ring.gdshader")
 const ASTEROID_SCENE := preload("res://assets/models/asteroid.glb")
 
-## Direction vers le soleil (devant, en haut à gauche).
+## Les trois secteurs. Couleurs du ciel, soleil, lumière d'ambiance, planètes, poussière.
+const SECTORS := [
+	{
+		"name": "NÉBULEUSE D'ORION",
+		"nebula": [Color(0.40, 0.06, 0.55), Color(0.02, 0.30, 0.60), Color(0.90, 0.35, 0.12)],
+		"nebula_strength": 0.55,
+		"galaxy": Vector3(0.35, 0.9, 0.25),
+		"sun_dir": Vector3(-0.55, 0.32, -1.0),
+		"sun_color": Color(1.0, 0.9, 0.78),
+		"sun_sky": Color(1.0, 0.85, 0.65),
+		"sun_energy": 1.6,
+		"ambient": Color(0.16, 0.18, 0.3),
+		"fill": Color(0.35, 0.5, 1.0),
+		"dust": Color(0.7, 0.8, 1.0, 0.55),
+		"rocks": 26,
+		"planets": [
+			{"r": 260.0, "pos": Vector3(-560, -330, -1500), "atmo": Color(0.3, 0.6, 1.0), "ai": 3.0,
+				"p": {"color_low": Color(0.03, 0.12, 0.38), "color_mid": Color(0.18, 0.38, 0.16),
+					"color_high": Color(0.62, 0.52, 0.38), "seed": 2.0, "detail": 2.6, "night_strength": 0.7}},
+			{"r": 420.0, "pos": Vector3(1500, 640, -3000), "atmo": Color(1.0, 0.7, 0.4), "ai": 1.6, "ring": Color(0.85, 0.7, 0.5),
+				"p": {"color_low": Color(0.55, 0.3, 0.14), "color_mid": Color(0.9, 0.72, 0.48),
+					"color_high": Color(1.0, 0.92, 0.8), "gas_giant": true, "seed": 5.0, "detail": 1.5}},
+			{"r": 70.0, "pos": Vector3(420, -60, -2100), "atmo": Color(1.0, 0.45, 0.3), "ai": 1.2,
+				"p": {"color_low": Color(0.35, 0.1, 0.06), "color_mid": Color(0.6, 0.25, 0.12),
+					"color_high": Color(0.85, 0.6, 0.45), "seed": 9.0, "detail": 4.0}},
+		],
+	},
+	{
+		"name": "CEINTURE DE KEPLER",
+		"nebula": [Color(0.05, 0.35, 0.35), Color(0.55, 0.45, 0.1), Color(0.1, 0.6, 0.4)],
+		"nebula_strength": 0.45,
+		"galaxy": Vector3(-0.6, 0.7, 0.3),
+		"sun_dir": Vector3(0.65, 0.45, -1.0),
+		"sun_color": Color(1.0, 0.95, 0.85),
+		"sun_sky": Color(1.0, 0.95, 0.8),
+		"sun_energy": 1.8,
+		"ambient": Color(0.14, 0.22, 0.22),
+		"fill": Color(0.4, 0.8, 0.7),
+		"dust": Color(0.9, 0.85, 0.6, 0.6),
+		"rocks": 60,
+		"planets": [
+			{"r": 900.0, "pos": Vector3(-900, -1150, -2600), "atmo": Color(0.6, 0.9, 1.0), "ai": 2.0, "ring": Color(0.75, 0.72, 0.65),
+				"p": {"color_low": Color(0.25, 0.35, 0.45), "color_mid": Color(0.6, 0.72, 0.78),
+					"color_high": Color(0.95, 0.97, 1.0), "gas_giant": true, "seed": 3.0, "detail": 1.2}},
+			{"r": 110.0, "pos": Vector3(700, 380, -2200), "atmo": Color(0.9, 0.8, 0.5), "ai": 1.0,
+				"p": {"color_low": Color(0.3, 0.28, 0.25), "color_mid": Color(0.55, 0.5, 0.42),
+					"color_high": Color(0.85, 0.82, 0.75), "seed": 12.0, "detail": 5.0}},
+		],
+	},
+	{
+		"name": "GÉANTE ROUGE",
+		"nebula": [Color(0.6, 0.08, 0.04), Color(0.35, 0.05, 0.25), Color(1.0, 0.55, 0.1)],
+		"nebula_strength": 0.8,
+		"galaxy": Vector3(0.1, 0.95, -0.3),
+		"sun_dir": Vector3(0.15, 0.12, -1.0),
+		"sun_color": Color(1.0, 0.55, 0.3),
+		"sun_sky": Color(1.0, 0.35, 0.12),
+		"sun_energy": 2.2,
+		"ambient": Color(0.3, 0.12, 0.1),
+		"fill": Color(0.8, 0.3, 0.5),
+		"dust": Color(1.0, 0.6, 0.3, 0.6),
+		"rocks": 18,
+		"planets": [
+			{"r": 380.0, "pos": Vector3(1250, -420, -2000), "atmo": Color(1.0, 0.35, 0.1), "ai": 3.5,
+				"p": {"color_low": Color(0.08, 0.02, 0.01), "color_mid": Color(0.25, 0.06, 0.02),
+					"color_high": Color(1.0, 0.45, 0.05), "seed": 21.0, "detail": 3.0, "night_strength": 2.5,
+					"night_lights": Color(1.0, 0.35, 0.05)}},
+			{"r": 140.0, "pos": Vector3(-900, 420, -2400), "atmo": Color(0.9, 0.5, 0.8), "ai": 1.5,
+				"p": {"color_low": Color(0.3, 0.12, 0.25), "color_mid": Color(0.55, 0.3, 0.4),
+					"color_high": Color(0.9, 0.7, 0.75), "gas_giant": true, "seed": 17.0, "detail": 2.0}},
+		],
+	},
+]
+
+## Direction vers le soleil.
 var sun_dir := Vector3(-0.55, 0.32, -1.0).normalized()
+var sector := 0
 var planets: Array[Node3D] = []
 var _rocks: Array[Node3D] = []
 var _dust: CPUParticles3D
+var _dust_mat: StandardMaterial3D
+var _sky_mat: ShaderMaterial
+var _env: Environment
+var _sun: DirectionalLight3D
+var _fill: DirectionalLight3D
+var _red_sun: MeshInstance3D
+var warp := 0.0
 
 
 func _ready() -> void:
 	_make_environment()
 	_make_lights()
-	_make_planets()
-	_make_background_rocks()
 	_make_dust()
+	apply_sector(0)
 
 
 func _make_environment() -> void:
-	var sky_mat := ShaderMaterial.new()
-	sky_mat.shader = SKY_SHADER
+	_sky_mat = ShaderMaterial.new()
+	_sky_mat.shader = SKY_SHADER
 	var sky := Sky.new()
-	sky.sky_material = sky_mat
+	sky.sky_material = _sky_mat
 	sky.radiance_size = Sky.RADIANCE_SIZE_128
 	sky.process_mode = Sky.PROCESS_MODE_QUALITY
 
-	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.16, 0.18, 0.3)
-	env.ambient_light_energy = 0.55
-	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.05
-	env.tonemap_white = 6.0
-	env.glow_enabled = true
-	env.glow_intensity = 0.45
-	env.glow_strength = 0.9
-	env.glow_bloom = 0.0
-	env.glow_hdr_threshold = 1.2
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
-	env.set_glow_level(0, 0.0)
-	env.set_glow_level(1, 0.4)
-	env.set_glow_level(2, 0.6)
-	env.set_glow_level(3, 0.5)
-	env.set_glow_level(4, 0.3)
-	env.set_glow_level(5, 0.15)
-	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.15
-	env.adjustment_contrast = 1.05
+	_env = Environment.new()
+	_env.background_mode = Environment.BG_SKY
+	_env.sky = sky
+	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_env.ambient_light_energy = 0.55
+	_env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	_env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	_env.tonemap_exposure = 1.05
+	_env.tonemap_white = 6.0
+	_env.glow_enabled = true
+	_env.glow_intensity = 0.45
+	_env.glow_strength = 0.9
+	_env.glow_bloom = 0.0
+	_env.glow_hdr_threshold = 1.2
+	_env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	_env.set_glow_level(0, 0.0)
+	_env.set_glow_level(1, 0.4)
+	_env.set_glow_level(2, 0.6)
+	_env.set_glow_level(3, 0.5)
+	_env.set_glow_level(4, 0.3)
+	_env.set_glow_level(5, 0.15)
+	_env.adjustment_enabled = true
+	_env.adjustment_saturation = 1.15
+	_env.adjustment_contrast = 1.05
 
 	var we := WorldEnvironment.new()
-	we.environment = env
+	we.environment = _env
 	add_child(we)
 
 
 func _make_lights() -> void:
-	var sun := DirectionalLight3D.new()
-	sun.name = "Soleil"
-	sun.light_color = Color(1.0, 0.9, 0.78)
-	sun.light_energy = 1.6
-	sun.shadow_enabled = not OS.has_feature("mobile")
-	sun.directional_shadow_max_distance = 80.0
-	add_child(sun)
-	sun.look_at_from_position(Vector3.ZERO, -sun_dir, Vector3.UP)
+	_sun = DirectionalLight3D.new()
+	_sun.name = "Soleil"
+	_sun.shadow_enabled = not OS.has_feature("mobile")
+	_sun.directional_shadow_max_distance = 80.0
+	add_child(_sun)
 
-	var fill := DirectionalLight3D.new()
-	fill.name = "Contre-jour"
-	fill.light_color = Color(0.35, 0.5, 1.0)
-	fill.light_energy = 0.45
-	fill.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
-	add_child(fill)
-	fill.look_at_from_position(Vector3.ZERO, Vector3(0.3, -0.6, -1.0), Vector3.UP)
+	_fill = DirectionalLight3D.new()
+	_fill.name = "Contre-jour"
+	_fill.light_energy = 0.45
+	_fill.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	add_child(_fill)
+	_fill.look_at_from_position(Vector3.ZERO, Vector3(0.3, -0.6, -1.0), Vector3.UP)
+
+
+## Change tout le décor pour le secteur demandé (0, 1 ou 2 ; au-delà on reboucle).
+func apply_sector(index: int) -> void:
+	sector = index % SECTORS.size()
+	var s: Dictionary = SECTORS[sector]
+	sun_dir = (s["sun_dir"] as Vector3).normalized()
+	_sky_mat.set_shader_parameter("nebula_a", s["nebula"][0])
+	_sky_mat.set_shader_parameter("nebula_b", s["nebula"][1])
+	_sky_mat.set_shader_parameter("nebula_c", s["nebula"][2])
+	_sky_mat.set_shader_parameter("nebula_strength", s["nebula_strength"])
+	_sky_mat.set_shader_parameter("galaxy_normal", s["galaxy"])
+	_sky_mat.set_shader_parameter("sun_color", s["sun_sky"])
+	_env.ambient_light_color = s["ambient"]
+	_sun.light_color = s["sun_color"]
+	_sun.light_energy = s["sun_energy"]
+	_sun.look_at_from_position(Vector3.ZERO, -sun_dir, Vector3.UP)
+	_fill.light_color = s["fill"]
+	_dust_mat.albedo_color = s["dust"]
+
+	for p in planets:
+		p.queue_free()
+	planets.clear()
+	for cfg in s["planets"]:
+		var root := _planet(cfg["r"], cfg["pos"], cfg["p"], cfg["atmo"], cfg["ai"])
+		if cfg.has("ring"):
+			_add_ring(root, cfg["r"], cfg["ring"])
+	if _red_sun != null:
+		_red_sun.queue_free()
+		_red_sun = null
+	if sector == 2:
+		_make_red_giant()
+
+	for r in _rocks:
+		r.queue_free()
+	_rocks.clear()
+	_make_background_rocks(s["rocks"])
 
 
 func _planet(radius: float, pos: Vector3, params: Dictionary, atmo: Color, atmo_i: float) -> Node3D:
@@ -124,46 +238,54 @@ func _planet(radius: float, pos: Vector3, params: Dictionary, atmo: Color, atmo_
 	return root
 
 
-func _make_planets() -> void:
-	# Planète tellurique bleue, en bas à droite, avec lumières des villes.
-	_planet(260.0, Vector3(-560, -330, -1500), {
-		"color_low": Color(0.03, 0.12, 0.38),
-		"color_mid": Color(0.18, 0.38, 0.16),
-		"color_high": Color(0.62, 0.52, 0.38),
-		"seed": 2.0, "detail": 2.6, "night_strength": 0.7,
-	}, Color(0.3, 0.6, 1.0), 3.0)
-
-	# Géante gazeuse orangée avec anneaux, en haut à gauche.
-	var giant := _planet(420.0, Vector3(1500, 640, -3000), {
-		"color_low": Color(0.55, 0.3, 0.14),
-		"color_mid": Color(0.9, 0.72, 0.48),
-		"color_high": Color(1.0, 0.92, 0.8),
-		"gas_giant": true, "seed": 5.0, "detail": 1.5,
-	}, Color(1.0, 0.7, 0.4), 1.6)
+func _add_ring(planet: Node3D, radius: float, color: Color) -> void:
 	var ring := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(2000, 2000)
+	plane.size = Vector2(radius * 4.8, radius * 4.8)
 	ring.mesh = plane
 	var rmat := ShaderMaterial.new()
 	rmat.shader = RING_SHADER
 	rmat.set_shader_parameter("inner", 0.5)
 	rmat.set_shader_parameter("outer", 0.97)
+	rmat.set_shader_parameter("ring_color", color)
 	ring.material_override = rmat
 	ring.rotation = Vector3(0.4, 0.0, 0.35)
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	giant.add_child(ring)
-
-	# Petite lune rouge, lointaine.
-	_planet(70.0, Vector3(420, -60, -2100), {
-		"color_low": Color(0.35, 0.1, 0.06),
-		"color_mid": Color(0.6, 0.25, 0.12),
-		"color_high": Color(0.85, 0.6, 0.45),
-		"seed": 9.0, "detail": 4.0,
-	}, Color(1.0, 0.45, 0.3), 1.2)
+	planet.add_child(ring)
 
 
-func _make_background_rocks() -> void:
-	for i in 26:
+## Secteur 3 : une étoile géante rouge énorme et proche, qui brûle au fond.
+func _make_red_giant() -> void:
+	_red_sun = MeshInstance3D.new()
+	var m := SphereMesh.new()
+	m.radius = 700.0
+	m.height = 1400.0
+	m.radial_segments = 64
+	m.rings = 32
+	_red_sun.mesh = m
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(2.2, 0.75, 0.25)
+	_red_sun.material_override = mat
+	_red_sun.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_red_sun.position = sun_dir * 5200.0
+	add_child(_red_sun)
+	var halo := MeshInstance3D.new()
+	var hm := SphereMesh.new()
+	hm.radius = 760.0
+	hm.height = 1520.0
+	halo.mesh = hm
+	var hmat := ShaderMaterial.new()
+	hmat.shader = ATMO_SHADER
+	hmat.set_shader_parameter("atmo_color", Color(1.0, 0.4, 0.1))
+	hmat.set_shader_parameter("intensity", 6.0)
+	hmat.set_shader_parameter("sun_dir", -sun_dir)
+	halo.material_override = hmat
+	_red_sun.add_child(halo)
+
+
+func _make_background_rocks(count: int) -> void:
+	for i in count:
 		var r: Node3D = ASTEROID_SCENE.instantiate()
 		var s := randf_range(1.5, 7.0)
 		r.scale = Vector3.ONE * s
@@ -196,19 +318,27 @@ func _make_dust() -> void:
 	_dust.initial_velocity_max = 110.0
 	var m := BoxMesh.new()
 	m.size = Vector3(0.04, 0.04, 2.2)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(0.7, 0.8, 1.0, 0.55)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.material = mat
+	_dust_mat = StandardMaterial3D.new()
+	_dust_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_dust_mat.albedo_color = Color(0.7, 0.8, 1.0, 0.55)
+	_dust_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_dust_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.material = _dust_mat
 	_dust.mesh = m
 	add_child(_dust)
 
 
+## Effet de saut hyperespace : la poussière file beaucoup plus vite et s'étire.
+func set_warp(amount: float) -> void:
+	warp = amount
+	_dust.speed_scale = 1.0 + amount * 5.0
+	(_dust.mesh as BoxMesh).size = Vector3(0.04 + amount * 0.04, 0.04 + amount * 0.04, 2.2 + amount * 30.0)
+
+
 func _process(delta: float) -> void:
+	var speed := 1.0 + warp * 12.0
 	for r in _rocks:
-		r.position.z += 18.0 * delta * (1.0 + r.scale.x * 0.05)
+		r.position.z += 18.0 * delta * (1.0 + r.scale.x * 0.05) * speed
 		var spin: Vector3 = r.get_meta("spin")
 		r.rotation += spin * delta
 		if r.position.z > 10.0:

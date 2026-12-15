@@ -33,7 +33,7 @@ func _ready() -> void:
 	score_label = _label(root, 44, Color(1, 1, 1))
 	score_label.position = Vector2(40, 24)
 	info_label = _label(root, 30, Color(0.7, 0.85, 1.0))
-	_place(info_label, Vector4(1, 0, 1, 0), Vector4(-760, 28, -40, 88))
+	_place(info_label, Vector4(1, 0, 1, 0), Vector4(-960, 28, -40, 88))
 	info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 	center_label = _label(root, 96, Color(1, 0.95, 0.85))
@@ -130,7 +130,7 @@ func flash(strength: float = 0.6, color: Color = Color(1, 1, 1)) -> void:
 
 func update_stats(score: int, lives: int, wave: int, weapon: int, shield: float, super_charge: float) -> void:
 	score_label.text = "%08d" % score
-	info_label.text = "VAGUE %d   ARME %d   VIES %d" % [wave, weapon, lives]
+	info_label.text = "SECTEUR %d   VAGUE %d   ARME %d   VIES %d" % [int((wave - 1) / 6) + 1, wave, weapon, lives]
 	shield_bar.value = shield
 	super_bar.value = super_charge
 	if super_charge >= 100.0:

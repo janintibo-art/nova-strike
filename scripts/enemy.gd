@@ -10,6 +10,13 @@ const MODELS := {
 	"asteroid": preload("res://assets/models/asteroid.glb"),
 }
 
+## Un boss différent par secteur : modèle, échelle, inclinaison, pv, rayon, nom.
+const BOSSES := [
+	{"model": preload("res://assets/models/enemy_mothership.glb"), "scale": 1.5, "tilt": -55.0, "hp": 1600.0, "radius": 11.0, "name": "VAISSEAU AMIRAL"},
+	{"model": preload("res://assets/models/boss_station.glb"), "scale": 1.35, "tilt": 0.0, "hp": 2200.0, "radius": 10.0, "name": "STATION ANNEAU"},
+	{"model": preload("res://assets/models/boss_leviathan.glb"), "scale": 1.3, "tilt": -50.0, "hp": 2800.0, "radius": 12.0, "name": "LÉVIATHAN"},
+]
+
 const STATS := {
 	# pv, rayon, points, vitesse d'approche, échelle, cadence de tir (s, 0 = jamais)
 	"drone": [2.0, 1.2, 100, 26.0, 1.0, 0.0],
@@ -42,11 +49,18 @@ var _fire_timer := 0.0
 var _model: Node3D
 var _spin := Vector3.ZERO
 var _meshes: Array[MeshInstance3D] = []
+var variant := 0
 
 
-func setup(p_kind: String, start: Vector3, p_pattern: int, p_phase: float, difficulty: float) -> void:
+func setup(p_kind: String, start: Vector3, p_pattern: int, p_phase: float, difficulty: float, p_variant: int = 0) -> void:
 	kind = p_kind
-	var s: Array = STATS[kind]
+	variant = p_variant % BOSSES.size()
+	var s: Array = STATS[kind].duplicate()
+	if kind == "boss":
+		var b: Dictionary = BOSSES[variant]
+		s[0] = b["hp"]
+		s[1] = b["radius"]
+		s[4] = b["scale"]
 	max_hp = s[0] * (1.0 + (difficulty - 1.0) * 0.5)
 	hp = max_hp
 	radius = s[1] * (s[4] if kind == "asteroid" else 1.0)
@@ -65,8 +79,9 @@ func setup(p_kind: String, start: Vector3, p_pattern: int, p_phase: float, diffi
 	pivot.add_child(tilt)
 	if kind == "boss" or kind == "cruiser":
 		# Les gros vaisseaux s'inclinent pour montrer leur pont au joueur.
-		tilt.rotation.x = deg_to_rad(-55.0 if kind == "boss" else -35.0)
-	_model = MODELS[kind].instantiate()
+		tilt.rotation.x = deg_to_rad(BOSSES[variant]["tilt"] if kind == "boss" else -35.0)
+	var scene: PackedScene = BOSSES[variant]["model"] if kind == "boss" else MODELS[kind]
+	_model = scene.instantiate()
 	_model.scale = Vector3.ONE * s[4]
 	tilt.add_child(_model)
 	if kind != "asteroid":
@@ -128,6 +143,9 @@ func _process(delta: float) -> void:
 	elif kind == "drone":
 		_model.rotation.z += delta * 3.0
 		_model.rotation.x = sin(t * 2.0) * 0.3
+	elif kind == "boss" and variant == 1:
+		# La station tourne sur elle-même.
+		_model.rotation.z += delta * 0.6
 	else:
 		_model.rotation.z = -cos(t * 1.6) * 0.35
 
