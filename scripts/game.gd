@@ -6,6 +6,17 @@ extends Node3D
 const BEAM_SHADER := preload("res://shaders/beam.gdshader")
 const SPAWN_Z := -230.0
 const MAX_WEAPON := 5
+## Dernier secteur (0 = premier) : son boss, l'Oméga, termine le jeu.
+const LAST_SECTOR := 3
+## Générique de fin : [titre, sous-titre].
+const CREDITS := [
+	["VICTOIRE !", "L'Oméga est détruit, le Noyau de la galaxie est libre"],
+	["NOVA STRIKE", "Un shoot'em up spatial en VR"],
+	["IDÉE ET DIRECTION", "Tibo"],
+	["PROGRAMMATION, MODÈLES ET SONS", "Tibo et Claude"],
+	["MOTEUR", "Godot 4.8   -   Modèles : Blender"],
+	["MERCI D'AVOIR JOUÉ !", ""],
+]
 const SUPER_GAIN := {"drone": 4.0, "interceptor": 7.0, "cruiser": 30.0, "asteroid": 3.0, "boss": 0.0,
 	"kamikaze": 5.0, "minelayer": 10.0, "mine": 1.0, "turret": 12.0, "miniboss": 25.0}
 ## Crédits lâchés : [nombre de cristaux, valeur de chacun].
@@ -112,6 +123,9 @@ var _capture_warp_at := -1.0
 var _capture_shop_at := -1.0
 var _capture_nofire := false
 var _capture_menu := ""
+var _capture_victory_at := -1.0
+var _capture_boss_hp := -1.0
+var _omega_volley := 0
 
 
 func _ready() -> void:
@@ -239,6 +253,10 @@ func _parse_args() -> void:
 			_capture_menu = arg.substr(7)
 		elif arg == "--nofire":
 			_capture_nofire = true
+		elif arg.begins_with("--boss-hp="):
+			_capture_boss_hp = float(arg.substr(10))
+		elif arg.begins_with("--victory-at="):
+			_capture_victory_at = float(arg.substr(13))
 		elif arg.begins_with("--shop-at="):
 			_capture_shop_at = float(arg.substr(10))
 	if capture_dir != "" and capture_times.is_empty():
@@ -563,6 +581,67 @@ func _game_over() -> void:
 		_aim = Basis.IDENTITY
 
 
+## Victoire : l'Oméga explose au ralenti, puis le générique défile autour du vaisseau.
+func _victory(e: Enemy) -> void:
+	state = "ending"
+	_title_time = 0.0
+	beam.visible = false
+	beam_time = 0.0
+	_beam_sound.stop()
+	_touch_active = false
+	_clear_trench()
+	for p in enemy_shots:
+		if is_instance_valid(p):
+			p.queue_free()
+	enemy_shots.clear()
+	for other in enemies.duplicate():
+		if other != e:
+			_kill_enemy(other, false)
+	# Ralenti pendant la grande explosion.
+	Engine.time_scale = 0.35
+	var center := e.global_position
+	for i in 22:
+		var off := Vector3(randf_range(-1, 1), randf_range(-0.6, 0.6), randf_range(-0.5, 0.5)) * 12.0
+		get_tree().create_timer(0.1 * i, true, false, true).timeout.connect(func():
+			Fx.explosion(actors, center + off, randf_range(1.5, 3.5))
+			if i % 4 == 0:
+				audio.play_at("explosion_big", center + off, 2.0, 0.8))
+	get_tree().create_timer(2.4, true, false, true).timeout.connect(func():
+		Engine.time_scale = 1.0
+		Fx.explosion(actors, center, 14.0)
+		hud.flash(1.0, Color(1.0, 0.95, 1.0))
+		_shake = 1.0
+		rumble(1.0, 1.0)
+		audio.play_at("explosion_big", center, 6.0, 0.6))
+	# Bonus : chaque vie restante rapporte des points.
+	var bonus := lives * 5000
+	score += bonus
+	audio.music("", 2.0)
+	get_tree().create_timer(3.5, true, false, true).timeout.connect(func():
+		audio.play_ui("victoire", 0.0)
+		hud.message("VICTOIRE !", "Bonus vies : +%d" % bonus, 3.0))
+	get_tree().create_timer(7.0, true, false, true).timeout.connect(_roll_credits)
+
+
+func _roll_credits() -> void:
+	if state != "ending":
+		return
+	audio.music("titre", 3.0)
+	hud.show_stats(false)
+	var t := 0.0
+	for c in CREDITS.slice(1):
+		get_tree().create_timer(t).timeout.connect(func():
+			if state == "ending":
+				hud.message(c[0], c[1], 3.0))
+		t += 3.4
+	get_tree().create_timer(t).timeout.connect(func():
+		if state != "ending":
+			return
+		if capture_dir == "":
+			menus.add_score(score, shown_sector, wave)
+		menus.open("ending"))
+
+
 ## Pause (Échap / bouton Start) : le jeu se fige et le menu pause s'ouvre.
 func pause() -> void:
 	if state != "play":
@@ -605,12 +684,18 @@ func _next_wave() -> void:
 		_warp_to(sec)
 		t += 3.0
 	# Chaque secteur a sa spécialité : astéroïdes dans la ceinture, intercepteurs près de la géante rouge.
-	if kind != 0 and sec % 3 == 1:
+	if kind != 0 and sec % 4 == 1:
 		for i in 6:
 			_queue(t + 1.0 + i * 0.9, "asteroid", _rand_xy(), 3, randf() * 6.0)
-	if kind != 0 and sec % 3 == 2:
+	if kind != 0 and sec % 4 == 2:
 		for i in 3:
 			_queue(t + 2.0 + i * 1.6, "interceptor", _rand_xy(), 2, randf() * 6.0)
+	if kind != 0 and sec == LAST_SECTOR:
+		# Le Noyau : tout le monde s'y met.
+		for i in 3:
+			_queue(t + 2.5 + i * 1.4, "kamikaze", _rand_xy(), 0, randf() * 6.0)
+		for i in 2:
+			_queue(t + 5.0 + i * 2.0, "interceptor", _rand_xy(), 2, randf() * 6.0)
 	match kind:
 		1:
 			for i in 8:
@@ -658,7 +743,10 @@ func _next_wave() -> void:
 	else:
 		audio.play_ui("wave_start", -8.0)
 	var title := "VAGUE %d" % wave
-	var sub := ("ALERTE : %s !" % Enemy.BOSSES[sec % 3]["name"]) if kind == 0 else ""
+	var sub := ("ALERTE : %s !" % Enemy.BOSSES[sec % Enemy.BOSSES.size()]["name"]) if kind == 0 else ""
+	if kind == 0 and sec == LAST_SECTOR:
+		title = "BOSS FINAL"
+		sub = "L'OMÉGA SE RÉVEILLE"
 	if kind == 3:
 		sub = "ALERTE : LE GARDIEN APPROCHE"
 	if kind == 4:
@@ -718,10 +806,12 @@ func _update_waves(delta: float) -> void:
 func _spawn_enemy(kind: String, pos: Vector3, pattern: int, phase: float) -> void:
 	var e := Enemy.new()
 	e.player_ref = player
-	e.setup(kind, pos, pattern, phase, difficulty, _sector_of(wave) % 3)
+	e.setup(kind, pos, pattern, phase, difficulty, _sector_of(wave) % Enemy.BOSSES.size())
 	e.fire_requested.connect(_on_enemy_fire)
 	actors.add_child(e)
 	enemies.append(e)
+	if kind == "boss" and _capture_boss_hp > 0.0:
+		e.hp = e.max_hp * _capture_boss_hp
 	if kind == "boss" or kind == "miniboss":
 		boss = e
 		hud.boss_bar.visible = true
@@ -825,8 +915,13 @@ func _on_enemy_fire(e: Enemy, kind: String) -> void:
 			_kill_enemy(e, false)
 		"miniboss":
 			_guardian_fire(e, target)
+		"omega_stage":
+			_omega_stage(e)
+			return
 		"boss":
-			if e.variant == 1:
+			if e.variant == Enemy.FINAL:
+				_omega_fire(e, target)
+			elif e.variant == 1:
 				_station_fire(e, target)
 			elif e.variant == 2:
 				_leviathan_fire(e, target)
@@ -887,6 +982,61 @@ func _leviathan_fire(e: Enemy, target: Vector3) -> void:
 				var ang := TAU * i / 18.0
 				var dir := Vector3(cos(ang) * 0.4, sin(ang) * 0.25, 1.0).normalized()
 				_enemy_orb(e.global_position + Vector3(0, 0, 5), dir * 26.0, Color(1.0, 0.8, 0.3), 0.55)
+
+
+## Oméga, boss final. Phase 1 : spirales et salves visées. Phase 2 : les griffes tirent aussi
+## et appellent des kamikazes. Phase 3 : murs de plasma avec une seule ouverture.
+func _omega_fire(e: Enemy, target: Vector3) -> void:
+	_omega_volley += 1
+	var v := _omega_volley
+	var front := e.global_position + Vector3(0, 0, 5)
+	var violet := Color(0.75, 0.35, 1.0)
+	if v % 2 == 0:
+		var n := 10 + e.stage * 2
+		for i in n:
+			var ang := TAU * i / n + e.age * (0.9 + 0.4 * e.stage)
+			var dir := Vector3(cos(ang) * 0.34, sin(ang) * 0.22, 1.0).normalized()
+			_enemy_orb(front, dir * (26.0 + e.stage * 2.0), violet, 0.5)
+	else:
+		for k in 5:
+			var dir := (target - front).normalized().rotated(Vector3.UP, (k - 2) * 0.06)
+			_enemy_orb(front, dir * 38.0, Color(1.0, 0.35, 0.75), 0.45)
+	if e.stage >= 2 and v % 3 == 0:
+		for tip in e.tips():
+			var dir := (target - tip).normalized()
+			_enemy_orb(tip, dir * 40.0, Color(1.0, 0.25, 0.45), 0.42)
+	if e.stage >= 2 and v % 14 == 0:
+		for i in 2:
+			_spawn_enemy("kamikaze", e.position + Vector3(-8.0 + i * 16.0, 2.0, 4.0), 0, randf() * 6.0)
+	if e.stage >= 3 and v % 5 == 0:
+		# Mur de plasma : une ligne d'orbes avec un trou, à passer au bon endroit.
+		var gap := clampf(target.x + randf_range(-5.0, 5.0), -9.0, 9.0)
+		var y := clampf(target.y + randf_range(-1.0, 1.0), -4.0, 4.0)
+		var x := -12.0
+		while x <= 12.0:
+			if absf(x - gap) > 2.2:
+				var from := Vector3(x, y, e.global_position.z + 6.0)
+				_enemy_orb(from, Vector3(0, 0, 30.0), Color(1.0, 0.3, 0.2), 0.55)
+			x += 1.6
+
+
+## L'Oméga change de phase : il se protège, rugit, et le combat s'accélère.
+func _omega_stage(e: Enemy) -> void:
+	for p in enemy_shots:
+		if is_instance_valid(p):
+			p.queue_free()
+	enemy_shots.clear()
+	var subs := ["", "", "Ses griffes s'éveillent", "Furie : passe par les ouvertures !"]
+	hud.message("OMÉGA  -  PHASE %d" % e.stage, subs[e.stage], 2.5)
+	hud.flash(0.6, Color(0.8, 0.4, 1.0))
+	audio.play_ui("boss_phase", 0.0)
+	audio.duck(8.0, 1.5)
+	_shake = 0.6
+	rumble(0.8, 1.2)
+	Fx.explosion(actors, e.global_position + Vector3(0, 0, 4), 4.0)
+	if e.stage == 3:
+		for i in 2:
+			_spawn_enemy("interceptor", Vector3(-6.0 + i * 12.0, 3.0, SPAWN_Z), 2, randf() * 6.0)
 
 
 func _enemy_orb(pos: Vector3, vel: Vector3, col: Color, size: float = 0.4) -> void:
@@ -1072,6 +1222,8 @@ func _kill_enemy(e: Enemy, give_points: bool = true) -> void:
 			u.setup(kinds[randi() % kinds.size()], e.position)
 			actors.add_child(u)
 			powerups.append(u)
+	if e.kind == "boss" and e.variant == Enemy.FINAL:
+		_victory(e)
 	if e == boss:
 		boss = null
 		hud.boss_bar.visible = false
@@ -1167,7 +1319,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func start_from_menu() -> void:
 	audio.play_ui("start", -4.0)
-	if state == "over" or state == "title":
+	if state == "over" or state == "title" or state == "ending":
 		wave = 0
 	_start_game()
 
@@ -1291,6 +1443,14 @@ func _update_camera(delta: float) -> void:
 	camera.position = camera.position.lerp(target_pos, clampf(delta * 5.0, 0.0, 1.0))
 	var look := Vector3(p.x * 0.6, p.y * 0.5 - 0.5, -28.0)
 	camera.look_at(look, Vector3.UP)
+	if state == "ending":
+		# Fin : derrière le vaisseau vainqueur, tourné vers le trou noir du Noyau.
+		_title_time += delta
+		var to_hole := env.sun_dir
+		var side := sin(_title_time * 0.15) * 3.0
+		var cam_goal := player.position - to_hole * 12.0 + Vector3(side, 1.0, 0)
+		camera.position = camera.position.lerp(cam_goal, clampf(delta * 1.2, 0.0, 1.0))
+		camera.look_at(player.position + to_hole * 30.0 + Vector3(0, -5.0, 0), Vector3.UP)
 	if state == "title":
 		# Écran titre : la caméra tourne lentement autour du vaisseau.
 		_title_time += delta
@@ -1356,6 +1516,9 @@ func _update_capture(delta: float) -> void:
 	if capture_dir == "":
 		return
 	_capture_clock += delta
+	if _capture_victory_at >= 0.0 and _capture_clock >= _capture_victory_at and boss != null and state == "play":
+		_capture_victory_at = -1.0
+		_kill_enemy(boss)
 	if _capture_idx < capture_times.size() and _capture_clock >= capture_times[_capture_idx]:
 		_capture_idx += 1
 		var img := get_viewport().get_texture().get_image()

@@ -2,7 +2,7 @@ class_name SpaceEnv
 extends Node3D
 ## Décor spatial : ciel procédural, soleil, planètes lointaines,
 ## astéroïdes de fond et poussière qui défile pour donner la vitesse.
-## Trois secteurs aux ambiances différentes, qu'on change avec apply_sector().
+## Quatre secteurs aux ambiances différentes, qu'on change avec apply_sector().
 
 const SKY_SHADER := preload("res://shaders/space_sky.gdshader")
 const PLANET_SHADER := preload("res://shaders/planet.gdshader")
@@ -10,11 +10,13 @@ const ATMO_SHADER := preload("res://shaders/atmosphere.gdshader")
 const RING_SHADER := preload("res://shaders/ring.gdshader")
 const ASTEROID_SCENE := preload("res://assets/models/asteroid.glb")
 const ABYSS_SHADER := preload("res://shaders/abyss.gdshader")
+const DISK_SHADER := preload("res://shaders/blackhole_disk.gdshader")
 ## Couleurs de l'abîme par secteur : fond, nuages, lueur (couche haute puis couche basse).
 const ABYSS := [
 	[Color(0.06, 0.02, 0.14), Color(0.55, 0.38, 0.8), Color(1.0, 0.55, 0.9), Color(0.02, 0.05, 0.2), Color(0.2, 0.3, 0.9), Color(0.4, 0.8, 1.0)],
 	[Color(0.02, 0.1, 0.12), Color(0.45, 0.75, 0.75), Color(1.0, 0.9, 0.5), Color(0.02, 0.08, 0.06), Color(0.1, 0.45, 0.35), Color(0.6, 1.0, 0.7)],
 	[Color(0.12, 0.02, 0.01), Color(0.75, 0.3, 0.12), Color(1.0, 0.7, 0.2), Color(0.2, 0.02, 0.0), Color(0.9, 0.2, 0.02), Color(1.0, 0.85, 0.3)],
+	[Color(0.05, 0.0, 0.08), Color(0.5, 0.15, 0.6), Color(1.0, 0.6, 1.0), Color(0.08, 0.0, 0.05), Color(0.6, 0.05, 0.3), Color(1.0, 0.4, 0.7)],
 ]
 
 ## Les trois secteurs. Couleurs du ciel, soleil, lumière d'ambiance, planètes, poussière.
@@ -89,6 +91,27 @@ const SECTORS := [
 					"color_high": Color(0.9, 0.7, 0.75), "gas_giant": true, "seed": 17.0, "detail": 2.0}},
 		],
 	},
+	{
+		# Dernier secteur : le coeur de la galaxie, dominé par un trou noir.
+		"name": "LE NOYAU",
+		"nebula": [Color(0.5, 0.05, 0.45), Color(0.15, 0.02, 0.4), Color(1.0, 0.75, 0.9)],
+		"nebula_strength": 0.7,
+		"galaxy": Vector3(0.1, 1.0, 0.15),
+		"sun_dir": Vector3(0.45, 0.28, -1.0),
+		"sun_color": Color(1.0, 0.82, 0.95),
+		"sun_sky": Color(0.9, 0.6, 1.0),
+		"sun_energy": 1.5,
+		"ambient": Color(0.2, 0.12, 0.26),
+		"fill": Color(0.9, 0.35, 0.8),
+		"dust": Color(1.0, 0.7, 1.0, 0.6),
+		"rocks": 34,
+		"planets": [
+			{"r": 320.0, "pos": Vector3(-1100, -420, -2300), "atmo": Color(0.8, 0.3, 1.0), "ai": 2.4,
+				"p": {"color_low": Color(0.05, 0.02, 0.06), "color_mid": Color(0.2, 0.1, 0.22),
+					"color_high": Color(0.55, 0.4, 0.6), "seed": 31.0, "detail": 3.2, "night_strength": 1.8,
+					"night_lights": Color(0.8, 0.3, 1.0)}},
+		],
+	},
 ]
 
 ## Direction vers le soleil.
@@ -103,6 +126,7 @@ var _env: Environment
 var _sun: DirectionalLight3D
 var _fill: DirectionalLight3D
 var _red_sun: MeshInstance3D
+var _black_hole: Node3D
 var warp := 0.0
 
 
@@ -167,7 +191,7 @@ func _make_lights() -> void:
 	_fill.look_at_from_position(Vector3.ZERO, Vector3(0.3, -0.6, -1.0), Vector3.UP)
 
 
-## Change tout le décor pour le secteur demandé (0, 1 ou 2 ; au-delà on reboucle).
+## Change tout le décor pour le secteur demandé (0 à 3 ; au-delà on reboucle).
 func apply_sector(index: int) -> void:
 	sector = index % SECTORS.size()
 	var s: Dictionary = SECTORS[sector]
@@ -198,6 +222,11 @@ func apply_sector(index: int) -> void:
 		_red_sun = null
 	if sector == 2:
 		_make_red_giant()
+	if _black_hole != null:
+		_black_hole.queue_free()
+		_black_hole = null
+	if sector == 3:
+		_make_black_hole()
 
 	for r in _rocks:
 		r.queue_free()
@@ -291,6 +320,48 @@ func _make_red_giant() -> void:
 	hmat.set_shader_parameter("sun_dir", -sun_dir)
 	halo.material_override = hmat
 	_red_sun.add_child(halo)
+
+
+## Trou noir du Noyau : horizon noir, disque d'accrétion incliné, et le halo du disque
+## courbé par la gravité qui fait le tour de l'horizon.
+func _make_black_hole() -> void:
+	_black_hole = Node3D.new()
+	_black_hole.position = sun_dir * 3400.0
+	add_child(_black_hole)
+	_black_hole.look_at(Vector3.ZERO, Vector3.UP)
+	var horizon := MeshInstance3D.new()
+	var hm := SphereMesh.new()
+	hm.radius = 300.0
+	hm.height = 600.0
+	horizon.mesh = hm
+	var black := StandardMaterial3D.new()
+	black.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	black.albedo_color = Color(0, 0, 0)
+	horizon.material_override = black
+	horizon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_black_hole.add_child(horizon)
+	# Disque presque vu par la tranche.
+	var disk := _disk(2000.0, 0.3, 2.2)
+	disk.rotation = Vector3(deg_to_rad(80.0), 0, deg_to_rad(-12.0))
+	_black_hole.add_child(disk)
+	# Halo courbé : le même disque, face à nous, derrière l'horizon.
+	var halo := _disk(900.0, 0.6, 2.4)
+	halo.position = Vector3(0, 0, 40.0)
+	_black_hole.add_child(halo)
+
+
+func _disk(size: float, inner: float, intensity: float) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(size, size)
+	m.mesh = q
+	var mat := ShaderMaterial.new()
+	mat.shader = DISK_SHADER
+	mat.set_shader_parameter("inner", inner)
+	mat.set_shader_parameter("intensity", intensity)
+	m.material_override = mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return m
 
 
 func _make_background_rocks(count: int) -> void:

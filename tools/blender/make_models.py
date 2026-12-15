@@ -427,6 +427,46 @@ def make_guardian():
     export("enemy_guardian")
 
 
+# ---------------------------------------------------------------- boss final : l'Oméga
+def make_omega():
+    reset()
+    hull = material("coque_omega", (0.1, 0.07, 0.14), 0.9, 0.3)
+    plate = material("plaques_omega", (0.34, 0.3, 0.42), 0.85, 0.3)
+    dark = material("sombre", (0.04, 0.03, 0.05), 0.8, 0.45)
+    eye = material("oeil_omega", (0.9, 0.7, 1.0), 0.0, 0.2, (0.75, 0.45, 1.0), 14.0)
+    vein = material("veines_omega", (1.0, 0.2, 0.4), 0.0, 0.4, (1.0, 0.12, 0.35), 8.0)
+    # Corps : une sphère blindée, l'oeil géant tourné vers le joueur (+Y).
+    sphere("corps", (0, 0, 0), 3.6, hull, scale=(1.0, 0.85, 1.0))
+    for k in range(8):
+        a = k * math.pi / 4
+        sphere("plaque%d" % k, (math.cos(a) * 3.0, 1.0, math.sin(a) * 3.0), 1.2, plate, scale=(1.0, 0.5, 1.0), seg=8, rings=4, smooth=False)
+    cyl("collier", (0, 2.6, 0), 2.5, 0.8, dark, rot=(math.pi / 2, 0, 0), verts=24)
+    sphere("oeil", (0, 2.9, 0), 1.8, eye)
+    cyl("pupille", (0, 4.6, 0), 0.6, 0.2, dark, rot=(math.pi / 2, 0, 0), verts=16)
+    cyl("reacteur", (0, -2.6, 0), 1.6, 0.5, vein, rot=(math.pi / 2, 0, 0), verts=16)
+    # Couronne de six griffes recourbées, dans le plan face au joueur : elle tourne en jeu.
+    crown = bpy.data.objects.new("couronne", None)
+    bpy.context.collection.objects.link(crown)
+    claw = [(2.6, 1.3), (5.5, 2.3), (8.5, 1.9), (10.8, 0.2), (11.6, -2.4), (9.6, -1.5), (7.0, -1.1), (4.5, -1.4), (2.6, -1.3)]
+    for k in range(6):
+        a = k * math.pi / 3
+        c = wedge("griffe%d" % k, claw, 1.1, plate)
+        c.rotation_euler = (math.pi / 2, a, 0)
+        c.parent = crown
+        v = wedge("veine%d" % k, [(3.0, 0.35), (8.4, 0.75), (8.4, 0.15), (3.0, -0.25)], 1.2, vein)
+        v.rotation_euler = (math.pi / 2, a, 0)
+        v.parent = crown
+        # Bout de griffe : canon lumineux (le jeu y fait partir des tirs).
+        x, z = 11.3, -2.1
+        f = sphere("griffe_feu%d" % k, (x * math.cos(a) + z * math.sin(a), 0.6, -x * math.sin(a) + z * math.cos(a)), 0.6, vein)
+        f.parent = crown
+    for k in range(12):
+        a = k * math.pi / 6 + math.pi / 12
+        sp = cone("pic%d" % k, (math.cos(a) * 3.8, 0, math.sin(a) * 3.8), 0.5, 0.0, 2.2, dark, verts=4, smooth=False)
+        sp.rotation_euler = (0, math.pi / 2 - a, 0)
+    export("boss_omega")
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     make_player()
@@ -441,3 +481,4 @@ if __name__ == "__main__":
     make_minelayer()
     make_turret()
     make_guardian()
+    make_omega()

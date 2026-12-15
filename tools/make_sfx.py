@@ -268,6 +268,38 @@ def engine_loop():
     return s[:n - fade]
 
 
+def victoire():
+    """Fanfare de victoire, façon tracker 16 bits : arpèges rapides, basse en octaves, accord final."""
+    step = 0.11
+    mel = [72, 76, 79, 84, 79, 84, 88, 91, 86, 89, 93, 98]
+    n = int((len(mel) * step + 2.6) * RATE)
+    s = np.zeros(n)
+    for i, note in enumerate(mel):
+        m = int(0.3 * RATE)
+        tone = pulse(midi(note), m, 0.25) * 0.5 + osc("tri", midi(note + 12), m) * 0.25
+        add_at(s, i * step, tone * env_exp(m, 9.0))
+    for i, note in enumerate([48, 60, 53, 65]):
+        m = int(0.33 * RATE)
+        add_at(s, i * step * 3, osc("square", midi(note), m, 0.5) * 0.35 * env_exp(m, 6.0))
+    end = len(mel) * step
+    m = int(2.4 * RATE)
+    chord = sum(supersaw(midi(nt), m, 5, 0.012) for nt in (72, 76, 79, 84)) * 0.3 + osc("sine", midi(48), m) * 0.6
+    chord = filt(chord, "lp", 3500) * env_adsr(m, 0.02, 0.4, 0.6, 1.2)
+    add_at(s, end, chord)
+    return reverb(s, 0.3, 1.5)
+
+
+def boss_phase():
+    """Le boss final change de phase : grondement qui monte et rugissement métallique."""
+    n = int(1.8 * RATE)
+    t = np.arange(n) / RATE
+    roar = supersaw(45 + 40 * np.minimum(t / 1.2, 1), n, 7, 0.03) + osc("square", 30 + 25 * t, n) * 0.6
+    roar = filt(roar, "lp", 300 + 2500 * np.minimum(t / 1.0, 1) ** 2, 3.0)
+    grit = filt(noise(n), "bp", 1200 + 800 * np.sin(2 * np.pi * 7 * t), 2.0) * 0.4
+    shape = np.clip(t * 4, 0, 1) * np.clip((1.8 - t) * 2.5, 0, 1)
+    return reverb(drive((roar + grit) * shape * 1.6, 2.0), 0.3, 1.4)
+
+
 if __name__ == "__main__":
     np.random.seed(5)
     os.makedirs(OUT, exist_ok=True)
@@ -300,4 +332,6 @@ if __name__ == "__main__":
     out("deny", deny(), 0.7)
     out("menu", menu(), 0.6)
     out("engine", engine_loop(), 0.7, fade=False)
+    out("victoire", victoire(), 0.85)
+    out("boss_phase", boss_phase())
     print("bruitages : ok")

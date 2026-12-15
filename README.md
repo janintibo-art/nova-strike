@@ -74,7 +74,14 @@ sont sur la page **Releases → « dernier »** :
 - **Tranchée** (vague 4 de chaque secteur) : 24 secondes en rase-mottes entre deux murs géants.
   Ponts à passer dessus ou dessous, portes à traverser par l'ouverture (cadre lumineux), piliers,
   canons sur les murs. Un choc coûte 35 % de bouclier ; le tonneau passe à travers.
-- **Secteurs** : Nébuleuse d'Orion, Ceinture de Kepler, Géante rouge, chacun avec son boss.
+- **Secteurs** : Nébuleuse d'Orion, Ceinture de Kepler, Géante rouge, puis **Le Noyau**
+  (cœur de la galaxie, sous un trou noir), chacun avec son boss.
+- **Boss final : l'Oméga** (vague 24). Un œil géant entouré de six griffes qui tournent.
+  Phase 1 : spirales et salves visées. Phase 2 (2/3 de vie) : les griffes tirent aussi et
+  appellent des kamikazes. Phase 3 (1/3 de vie) : murs de plasma avec une seule ouverture.
+  À chaque changement de phase il se protège quelques secondes.
+- **Fin du jeu** : l'Oméga explose au ralenti, fanfare de victoire, bonus de 5 000 points par vie
+  restante, générique face au trou noir, puis le score entre au classement.
 - **Crédits et boutique** : les ennemis lâchent des cristaux dorés qui filent vers le vaisseau.
   Après chaque boss, la boutique propose arme +1, cadence de tir, options latérales,
   blindage, réparation, vie supplémentaire et super tir chargé
@@ -88,6 +95,7 @@ scripts/game.gd           boucle de jeu, vagues, tirs, collisions, VR, captures
 scripts/space_env.gd      décor : ciel, soleil, planètes, astéroïdes, poussière
 scripts/player.gd         vaisseau du joueur
 scripts/cockpit.gd        cockpit de la vue intérieure
+shaders/blackhole_disk    disque du trou noir (secteur Le Noyau)
 scripts/enemy.gd          ennemis et leurs motifs de vol
 shaders/                  ciel étoilé, planètes, atmosphères, anneaux, rayon
 assets/models/*.glb       modèles générés par tools/blender/make_models.py
@@ -124,6 +132,7 @@ godot --fixed-fps 30 -- --capture=captures --shots=4,8 --prefix=jeu --wave=1 --s
 # vue VR simulée : --vr-sim --vr-mode=0 (confort) ou 1 (extrême)
 # trou de ver : --wormhole-at=2   tonneau : --roll-at=5
 # vue cockpit : --inside   vue extérieure : --outside
+# boss final : --wave=24 --boss-hp=0.3 (phase 3)   fin du jeu : --wave=24 --victory-at=3
 ```
 
 `--wave=6` démarre directement au vaisseau amiral.

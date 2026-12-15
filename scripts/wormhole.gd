@@ -12,6 +12,7 @@ const COLORS := [
 	[Color(0.35, 0.5, 1.0), Color(1.0, 0.35, 0.9)],
 	[Color(0.2, 1.0, 0.8), Color(1.0, 0.85, 0.3)],
 	[Color(1.0, 0.45, 0.1), Color(1.0, 0.15, 0.3)],
+	[Color(0.75, 0.3, 1.0), Color(1.0, 0.85, 1.0)],
 ]
 
 var curve := Curve3D.new()

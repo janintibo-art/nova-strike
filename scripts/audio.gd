@@ -143,6 +143,12 @@ func music(track: String, fade: float = 1.5) -> void:
 	if track == _music_track:
 		return
 	_music_track = track
+	if track == "":
+		# Silence : la musique s'éteint en fondu.
+		var out := create_tween()
+		out.tween_property(_music_a, "volume_db", -80.0, fade)
+		out.tween_callback(_music_a.stop)
+		return
 	var path := "res://assets/music/%s.wav" % track
 	if not ResourceLoader.exists(path):
 		return

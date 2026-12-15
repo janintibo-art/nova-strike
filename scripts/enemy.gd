@@ -20,7 +20,10 @@ const BOSSES := [
 	{"model": preload("res://assets/models/enemy_mothership.glb"), "scale": 1.5, "tilt": -55.0, "hp": 1600.0, "radius": 11.0, "name": "VAISSEAU AMIRAL"},
 	{"model": preload("res://assets/models/boss_station.glb"), "scale": 1.35, "tilt": 0.0, "hp": 2200.0, "radius": 10.0, "name": "STATION ANNEAU"},
 	{"model": preload("res://assets/models/boss_leviathan.glb"), "scale": 1.3, "tilt": -50.0, "hp": 2800.0, "radius": 12.0, "name": "LÉVIATHAN"},
+	{"model": preload("res://assets/models/boss_omega.glb"), "scale": 1.6, "tilt": -12.0, "hp": 4200.0, "radius": 13.0, "name": "OMÉGA"},
 ]
+## Le boss final (Oméga) : index dans BOSSES.
+const FINAL := 3
 
 const STATS := {
 	# pv, rayon, points, vitesse d'approche, échelle, cadence de tir (s, 0 = jamais)
@@ -63,6 +66,11 @@ var variant := 0
 var dashing := false
 var dash_vel := Vector3.ZERO
 var detonated := false
+## Boss final : phase 1, 2 ou 3 selon ses points de vie, et bouclier pendant les changements.
+var stage := 1
+var shielded := 0.0
+var _crown: Node3D
+var _tips: Array[Node3D] = []
 
 
 func setup(p_kind: String, start: Vector3, p_pattern: int, p_phase: float, difficulty: float, p_variant: int = 0) -> void:
@@ -108,6 +116,12 @@ func setup(p_kind: String, start: Vector3, p_pattern: int, p_phase: float, diffi
 		# Les modèles regardent vers -Z : on les retourne face au joueur.
 		pivot.rotation.y = PI
 	_collect_meshes(_model)
+	if kind == "boss" and variant == FINAL:
+		_crown = _model.find_child("couronne", true, false)
+		for k in 6:
+			var tip := _model.find_child("griffe_feu%d" % k, true, false)
+			if tip != null:
+				_tips.append(tip)
 	match kind:
 		"cruiser", "boss":
 			holds = true
@@ -205,6 +219,8 @@ func _process(delta: float) -> void:
 	elif kind == "boss" and variant == 1:
 		# La station tourne sur elle-même.
 		_model.rotation.z += delta * 0.6
+	elif kind == "boss" and variant == FINAL:
+		_omega(delta)
 	else:
 		_model.rotation.z = -cos(t * 1.6) * 0.35
 
@@ -221,6 +237,8 @@ func _process(delta: float) -> void:
 
 
 func hit(dmg: float) -> bool:
+	if shielded > 0.0:
+		return false
 	hp -= dmg
 	if flash <= 0.0:
 		_set_flash(true)
@@ -244,6 +262,32 @@ static func _flash_mat() -> StandardMaterial3D:
 		_flash_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_flash_material.albedo_color = Color(0.45, 0.3, 0.2, 1.0)
 	return _flash_material
+
+
+## Oméga : la couronne tourne de plus en plus vite, et la bête change de phase à 2/3 et 1/3 de vie.
+func _omega(delta: float) -> void:
+	var want := 1 + int(hp < max_hp * 0.66) + int(hp < max_hp * 0.33)
+	if want > stage:
+		stage = want
+		shielded = 2.5
+		amp = Vector2(8.0, 2.5) if stage == 2 else Vector2(10.0, 3.5)
+		fire_requested.emit(self, "omega_stage")
+	if _crown != null:
+		_crown.rotation.z += delta * (0.25 + 0.45 * (stage - 1)) * (3.0 if shielded > 0.0 else 1.0)
+	_model.rotation.z = sin(age * 0.5) * 0.12
+	if shielded > 0.0:
+		shielded -= delta
+		_set_flash(int(age * 10.0) % 2 == 0)
+		if shielded <= 0.0:
+			_set_flash(false)
+
+
+## Positions des bouts de griffes (canons) du boss final.
+func tips() -> Array[Vector3]:
+	var r: Array[Vector3] = []
+	for t in _tips:
+		r.append(t.global_position)
+	return r
 
 
 ## Kamikaze : après la mise en place, fonce en ligne droite là où était le joueur.

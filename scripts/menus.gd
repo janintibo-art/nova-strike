@@ -153,6 +153,7 @@ func _title() -> String:
 		"pause": return "PAUSE"
 		"scores": return "MEILLEURS SCORES"
 		"over": return "GAME OVER"
+		"ending": return "VICTOIRE !"
 		"shop": return "BOUTIQUE  -  SECTEUR %d TERMINÉ" % game.shown_sector
 	return ""
 
@@ -160,7 +161,7 @@ func _title() -> String:
 func _header() -> String:
 	match current:
 		"title": return ("RECORD : %d" % best()) if best() > 0 else "Pilote, ton vaisseau t'attend"
-		"over":
+		"over", "ending":
 			if last_rank == 0:
 				return "SCORE %d  -  NOUVEAU RECORD !" % game.score
 			if last_rank > 0:
@@ -194,7 +195,7 @@ func _rows() -> Array:
 			]
 		"pause":
 			return [_row("REPRENDRE"), _row("OPTIONS"), _row("QUITTER LA PARTIE")]
-		"over":
+		"over", "ending":
 			return [_row("REJOUER"), _row("MEILLEURS SCORES"), _row("MENU PRINCIPAL")]
 		"scores":
 			var r := []
@@ -225,6 +226,8 @@ func _desc() -> String:
 				""][sel]
 		"shop":
 			return game.shop_desc(sel)
+		"ending":
+			return "Tu as vaincu l'Oméga et traversé les quatre secteurs. Le Noyau de la galaxie est libre !"
 		"title":
 			return "Déplacement : flèches ou ZQSD   Tir : Espace   Super tir : B   Tonneau : R   Vue : V   Pause : Échap"
 	return ""
@@ -293,7 +296,7 @@ func activate(dir: int) -> void:
 				0: game.resume()
 				1: open("options")
 				2: game.abandon()
-		"over":
+		"over", "ending":
 			if dir != 0:
 				return
 			match sel:
@@ -342,7 +345,12 @@ func back() -> void:
 			var to := _options_back
 			open(to)
 		"scores":
-			open("over" if game.state == "over" else "title")
+			if game.state == "over":
+				open("over")
+			elif game.state == "ending":
+				open("ending")
+			else:
+				open("title")
 		"pause":
 			game.resume()
 		"shop":
