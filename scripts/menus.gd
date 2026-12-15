@@ -1,0 +1,355 @@
+class_name Menus
+extends Node
+## Menus du jeu : titre, options, pause, meilleurs scores, fin de partie et boutique.
+## Se pilote au clavier, à la manette, au doigt (lignes cliquables) et aux manettes VR.
+## Garde aussi les réglages et le tableau des 10 meilleurs scores.
+
+const OPTIONS_PATH := "user://options.cfg"
+const SCORES_PATH := "user://scores.cfg"
+const OLD_RECORD_PATH := "user://record.cfg"
+const DIFFS := ["FACILE", "NORMAL", "DIFFICILE"]
+## Multiplicateurs par difficulté : force des ennemis, dégâts reçus.
+const DIFF_ENEMY := [0.75, 1.0, 1.3]
+const DIFF_DAMAGE := [0.7, 1.0, 1.3]
+const MAX_SCORES := 10
+
+var game: Node
+var hud: Hud
+var audio: GameAudio
+var current := ""
+var sel := 0
+
+# Réglages
+var music_vol := 8
+var sfx_vol := 8
+var difficulty := 1
+var shake := true
+
+# Meilleurs scores : [{score, sector, wave, date}], du meilleur au moins bon.
+var scores: Array = []
+var last_rank := -1
+
+var _options_back := "title"
+var _opened_frame := -1
+var _stick := 0.0
+var _trigger_held := true
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_load()
+	apply_volumes()
+
+
+# ------------------------------------------------------------------ sauvegardes
+func _load() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(OPTIONS_PATH) == OK:
+		music_vol = int(cfg.get_value("options", "musique", music_vol))
+		sfx_vol = int(cfg.get_value("options", "effets", sfx_vol))
+		difficulty = int(cfg.get_value("options", "difficulte", difficulty))
+		shake = bool(cfg.get_value("options", "secousses", shake))
+	var sc := ConfigFile.new()
+	if sc.load(SCORES_PATH) == OK:
+		scores = sc.get_value("scores", "liste", [])
+	elif sc.load(OLD_RECORD_PATH) == OK:
+		# Reprend le record des versions précédentes.
+		var old := int(sc.get_value("jeu", "record", 0))
+		if old > 0:
+			scores = [{"score": old, "sector": 1, "wave": 1, "date": "--"}]
+
+
+func save_options() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("options", "musique", music_vol)
+	cfg.set_value("options", "effets", sfx_vol)
+	cfg.set_value("options", "difficulte", difficulty)
+	cfg.set_value("options", "secousses", shake)
+	cfg.save(OPTIONS_PATH)
+
+
+func best() -> int:
+	return int(scores[0]["score"]) if not scores.is_empty() else 0
+
+
+## Range un score ; rend sa place (0 = premier) ou -1 s'il ne rentre pas dans les 10.
+func add_score(score: int, sector: int, wave: int) -> int:
+	last_rank = -1
+	if score <= 0:
+		return -1
+	var d := Time.get_date_dict_from_system()
+	var entry := {"score": score, "sector": sector, "wave": wave, "date": "%02d/%02d" % [d["day"], d["month"]]}
+	var i := 0
+	while i < scores.size() and int(scores[i]["score"]) >= score:
+		i += 1
+	if i >= MAX_SCORES:
+		return -1
+	scores.insert(i, entry)
+	scores.resize(mini(scores.size(), MAX_SCORES))
+	var cfg := ConfigFile.new()
+	cfg.set_value("scores", "liste", scores)
+	cfg.save(SCORES_PATH)
+	last_rank = i
+	return i
+
+
+func apply_volumes() -> void:
+	_set_bus("Musique", -2.0, music_vol)
+	_set_bus("Effets", 0.0, sfx_vol)
+	_set_bus("Interface", -2.0, sfx_vol)
+
+
+func _set_bus(bus_name: String, base_db: float, vol: int) -> void:
+	var idx := AudioServer.get_bus_index(bus_name)
+	if idx == -1:
+		return
+	AudioServer.set_bus_mute(idx, vol <= 0)
+	AudioServer.set_bus_volume_db(idx, base_db + linear_to_db(maxf(vol, 1) / 10.0))
+
+
+# ------------------------------------------------------------------ ouverture
+func open(id: String) -> void:
+	if id == "options" and current != "options":
+		_options_back = current if current != "" else "title"
+	current = id
+	sel = 0
+	if id == "scores":
+		sel = _rows().size() - 1
+	_opened_frame = Engine.get_process_frames()
+	_trigger_held = true
+	var touch: bool = game._is_touch
+	var help := "Toucher une ligne pour la choisir" if touch else "Haut / Bas : choisir   Gauche / Droite : régler   Espace / A : valider   Échap : retour"
+	hud.open_menu(_title(), help)
+	hud.set_menu_shift(250.0 if id == "title" else 0.0)
+	refresh()
+
+
+func close() -> void:
+	current = ""
+	hud.close_menu()
+
+
+func _title() -> String:
+	match current:
+		"title": return "NOVA STRIKE"
+		"options": return "OPTIONS"
+		"pause": return "PAUSE"
+		"scores": return "MEILLEURS SCORES"
+		"over": return "GAME OVER"
+		"shop": return "BOUTIQUE  -  SECTEUR %d TERMINÉ" % game.shown_sector
+	return ""
+
+
+func _header() -> String:
+	match current:
+		"title": return ("RECORD : %d" % best()) if best() > 0 else "Pilote, ton vaisseau t'attend"
+		"over":
+			if last_rank == 0:
+				return "SCORE %d  -  NOUVEAU RECORD !" % game.score
+			if last_rank > 0:
+				return "SCORE %d  -  %de au classement" % [game.score, last_rank + 1]
+			return "SCORE %d" % game.score
+		"shop": return "CRÉDITS : %d" % game.credits
+	return ""
+
+
+func _row(text: String, mid: String = "", right: String = "", ok: bool = true) -> Dictionary:
+	return {"name": text, "owned": mid, "price": right, "ok": ok}
+
+
+func _rows() -> Array:
+	match current:
+		"title":
+			var r := [_row("JOUER"), _row("OPTIONS"), _row("MEILLEURS SCORES")]
+			if not OS.has_feature("mobile"):
+				r.append(_row("QUITTER"))
+			return r
+		"options":
+			return [
+				_row("VOLUME DE LA MUSIQUE", "", "< %d / 10 >" % music_vol),
+				_row("VOLUME DES EFFETS", "", "< %d / 10 >" % sfx_vol),
+				_row("DIFFICULTÉ", "", "< %s >" % DIFFS[difficulty]),
+				_row("SECOUSSES DE L'ÉCRAN", "", "< %s >" % ("OUI" if shake else "NON")),
+				_row("RETOUR"),
+			]
+		"pause":
+			return [_row("REPRENDRE"), _row("OPTIONS"), _row("QUITTER LA PARTIE")]
+		"over":
+			return [_row("REJOUER"), _row("MEILLEURS SCORES"), _row("MENU PRINCIPAL")]
+		"scores":
+			var r := []
+			for i in scores.size():
+				var e: Dictionary = scores[i]
+				var name := "%2d.   %08d" % [i + 1, int(e["score"])]
+				if i == last_rank:
+					name += "   NOUVEAU"
+				r.append(_row(name, "SECTEUR %d  VAGUE %d" % [int(e["sector"]), int(e["wave"])], str(e["date"]), i == last_rank or last_rank == -1))
+			if scores.is_empty():
+				r.append(_row("Aucun score pour l'instant", "", "", false))
+			r.append(_row("RETOUR"))
+			return r
+		"shop":
+			return game.shop_rows()
+	return []
+
+
+func _desc() -> String:
+	match current:
+		"options":
+			return ["Musique du jeu (M coupe la musique en partie).", "Tirs, explosions et sons des menus.",
+				"Facile : ennemis plus lents et moins de dégâts. Difficile : l'inverse.",
+				"Tremblement de la caméra lors des explosions (à couper si la VR te donne mal au cœur).", ""][sel]
+		"shop":
+			return game.shop_desc(sel)
+		"title":
+			return "Déplacement : flèches ou ZQSD   Tir : Espace   Super tir : B   Pause : Échap"
+	return ""
+
+
+func refresh() -> void:
+	if current == "":
+		return
+	hud.open_menu(_title(), hud._menu_help.text)
+	hud.set_menu(_rows(), sel, _header(), _desc())
+
+
+## Texte du menu pour le HUD du casque VR.
+func text() -> String:
+	var lines := [_title()]
+	var h := _header()
+	if h != "":
+		lines.append(h)
+	var rows := _rows()
+	for i in rows.size():
+		lines.append(("> " if i == sel else "  ") + rows[i]["name"] + "  " + rows[i]["price"])
+	return "\n".join(lines)
+
+
+# ------------------------------------------------------------------ actions
+func move(step: int) -> void:
+	var n := _rows().size()
+	if n == 0:
+		return
+	sel = wrapi(sel + step, 0, n)
+	if current == "scores":
+		sel = n - 1
+	audio.play_ui("menu", -10.0)
+	refresh()
+
+
+func click(index: int) -> void:
+	if current == "":
+		return
+	sel = index
+	activate(0)
+
+
+## dir = 0 : valider ; -1 / +1 : gauche / droite (réglages).
+func activate(dir: int) -> void:
+	var id := current
+	match id:
+		"title":
+			if dir != 0:
+				return
+			match sel:
+				0:
+					close()
+					game.start_from_menu()
+				1: open("options")
+				2:
+					last_rank = -1
+					open("scores")
+				3: get_tree().quit()
+		"options":
+			_change_option(dir)
+		"pause":
+			if dir != 0:
+				return
+			match sel:
+				0: game.resume()
+				1: open("options")
+				2: game.abandon()
+		"over":
+			if dir != 0:
+				return
+			match sel:
+				0:
+					close()
+					game.start_from_menu()
+				1: open("scores")
+				2: game.show_title()
+		"scores":
+			if dir == 0:
+				back()
+		"shop":
+			if dir == 0:
+				game.shop_buy(sel)
+
+
+func _change_option(dir: int) -> void:
+	var step := 1 if dir == 0 else dir
+	match sel:
+		0: music_vol = clampi(music_vol + dir, 0, 10) if dir != 0 else wrapi(music_vol + 1, 0, 11)
+		1: sfx_vol = clampi(sfx_vol + dir, 0, 10) if dir != 0 else wrapi(sfx_vol + 1, 0, 11)
+		2: difficulty = wrapi(difficulty + step, 0, DIFFS.size())
+		3: shake = not shake
+		4:
+			if dir == 0:
+				back()
+			return
+	apply_volumes()
+	save_options()
+	audio.play_ui("menu", -6.0, 1.2)
+	refresh()
+
+
+func back() -> void:
+	match current:
+		"options":
+			var to := _options_back
+			open(to)
+		"scores":
+			open("over" if game.state == "over" else "title")
+		"pause":
+			game.resume()
+		"shop":
+			game.close_shop()
+		"title":
+			if not OS.has_feature("mobile") and not game.xr_active:
+				get_tree().quit()
+
+
+# ------------------------------------------------------------------ entrées
+func _process(delta: float) -> void:
+	if current == "" or Engine.get_process_frames() == _opened_frame:
+		return
+	if game.capture_dir != "":
+		return
+	if Input.is_action_just_pressed("move_up"):
+		move(-1)
+	elif Input.is_action_just_pressed("move_down"):
+		move(1)
+	elif Input.is_action_just_pressed("move_left"):
+		activate(-1)
+	elif Input.is_action_just_pressed("move_right"):
+		activate(1)
+	elif Input.is_action_just_pressed("fire") or Input.is_action_just_pressed("start"):
+		activate(0)
+	elif Input.is_action_just_pressed("pause"):
+		back()
+	if game.xr_active:
+		# Stick : un cran par mouvement ; gâchette pour valider.
+		var v: Vector2 = game._input_vector()
+		_stick -= delta
+		if v.length() < 0.3:
+			_stick = 0.0
+		elif _stick <= 0.0:
+			_stick = 0.3
+			if absf(v.y) > absf(v.x):
+				move(-1 if v.y > 0.0 else 1)
+			else:
+				activate(1 if v.x > 0.0 else -1)
+		var b: Vector2i = game._xr_buttons()
+		if b.x == 1 and not _trigger_held:
+			activate(0)
+		_trigger_held = b.x == 1

@@ -26,6 +26,16 @@ sont sur la page **Releases → « dernier »** :
 | Pause | Échap ou P | Start | | |
 | Musique oui/non | M | | | |
 
+## Menus
+
+- **Menu principal** : jouer, options, meilleurs scores, quitter.
+- **Options** (gardées entre deux parties) : volume de la musique, volume des effets,
+  difficulté (facile / normal / difficile), secousses de l'écran.
+- **Pause** (Échap / Start) : reprendre, options, quitter la partie.
+- **Meilleurs scores** : les 10 meilleures parties avec le secteur et la vague atteints.
+- Au clavier ou à la manette : haut/bas pour choisir, gauche/droite pour régler, Espace ou A pour valider,
+  Échap pour revenir. Sur téléphone, on touche la ligne. En VR, le stick et la gâchette.
+
 ## Le jeu
 
 - **Armes** (bonus bleu `W`) : 5 niveaux. Double laser, canons d'ailes, tir en éventail,
@@ -82,6 +92,7 @@ Le jeu sait se piloter seul et prendre des captures :
 godot --fixed-fps 30 -- --capture=captures --shots=4,8 --prefix=jeu --wave=1 --super-at=7
 # boutique : --wave=6 --shop-at=1.5
 # sans tirer (pour bien voir les ennemis) : --nofire
+# un menu : --menu=title (ou options, scores, over, pause)
 ```
 
 `--wave=6` démarre directement au vaisseau amiral.

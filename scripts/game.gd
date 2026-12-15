@@ -62,15 +62,13 @@ var _engine: AudioStreamPlayer3D
 var _super_was_ready := false
 var _ring_timer := 0.0
 var best_score := 0
-var _new_record := false
 var _touch_active := false
 var _touch_target := Vector2.ZERO
 var _is_touch := false
 var _idle := 0.0
 var _shop_wave := -1
-var _shop_sel := 0
-var _shop_stick := 0.0
-var _xr_trigger_held := false
+var menus: Menus
+var _title_time := 0.0
 
 # VR
 var xr_active := false
@@ -89,6 +87,7 @@ var _capture_super_at := -1.0
 var _capture_warp_at := -1.0
 var _capture_shop_at := -1.0
 var _capture_nofire := false
+var _capture_menu := ""
 
 
 func _ready() -> void:
@@ -113,16 +112,23 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.super_pressed.connect(_try_super)
-	hud.shop_clicked.connect(_shop_click)
+	menus = Menus.new()
+	menus.game = self
+	menus.hud = hud
+	menus.audio = audio
+	add_child(menus)
+	hud.menu_clicked.connect(menus.click)
 
 	_setup_view()
 	_parse_args()
 
-	if capture_dir != "":
+	if capture_dir != "" and _capture_menu != "":
+		_capture_menus()
+	elif capture_dir != "":
 		_start_game()
 		weapon_level = 4
 	else:
-		_show_title()
+		show_title()
 
 
 # ------------------------------------------------------------------ réglages
@@ -191,6 +197,8 @@ func _parse_args() -> void:
 			_capture_super_at = float(arg.substr(11))
 		elif arg.begins_with("--warp-at="):
 			_capture_warp_at = float(arg.substr(10))
+		elif arg.begins_with("--menu="):
+			_capture_menu = arg.substr(7)
 		elif arg == "--nofire":
 			_capture_nofire = true
 		elif arg.begins_with("--shop-at="):
@@ -276,30 +284,20 @@ func _make_audio() -> void:
 	_beam_sound.volume_db = -3.0
 	add_child(_beam_sound)
 	_engine = audio.make_engine(player)
-	best_score = _load_best()
-
-
-func _load_best() -> int:
-	var cfg := ConfigFile.new()
-	if cfg.load("user://record.cfg") == OK:
-		return int(cfg.get_value("jeu", "record", 0))
-	return 0
-
-
-func _save_best() -> void:
-	var cfg := ConfigFile.new()
-	cfg.set_value("jeu", "record", best_score)
-	cfg.save("user://record.cfg")
 
 
 # ------------------------------------------------------------------ états
-func _show_title() -> void:
+func show_title() -> void:
 	state = "title"
+	wave = 0
+	get_tree().paused = false
+	player.visible = true
 	player.position = Vector3(0, -1.0, 0)
-	var how := "Toucher l'écran pour commencer" if _is_touch else "Espace / Entrée / bouton A pour commencer"
-	var rec := ("RECORD : %d\n\n" % best_score) if best_score > 0 else ""
-	hud.message("NOVA STRIKE", rec + how + "\n\nDéplacement : flèches ou ZQSD   Tir : Espace   Super tir : B   Musique : M", 99999.0)
+	hud.message("", "", 0.01)
+	hud.show_stats(false)
+	hud.boss_bar.visible = false
 	audio.music("titre")
+	menus.open("title")
 
 
 func _start_game() -> void:
@@ -317,15 +315,16 @@ func _start_game() -> void:
 		o.queue_free()
 	options.clear()
 	_shop_wave = -1
-	hud.close_shop()
+	menus.close()
+	hud.show_stats(true)
 	shown_sector = _sector_of(wave + 1) + 1
-	difficulty = 1.0 + floor(maxf(wave, 0) / 6.0) * 0.6
+	best_score = menus.best()
+	difficulty = (1.0 + floor(maxf(wave, 0) / 6.0) * 0.6) * Menus.DIFF_ENEMY[menus.difficulty]
 	for e in enemies:
 		e.queue_free()
 	enemies.clear()
 	boss = null
 	hud.boss_bar.visible = false
-	_new_record = false
 	env.apply_sector(_sector_of(wave + 1))
 	env.set_warp(0.0)
 	player.visible = true
@@ -341,14 +340,34 @@ func _game_over() -> void:
 	beam.visible = false
 	beam_time = 0.0
 	_beam_sound.stop()
-	var how := "Toucher l'écran pour rejouer" if _is_touch else "Espace / bouton A pour rejouer"
-	var rec := "NOUVEAU RECORD !" if _new_record else "Record : %d" % best_score
-	if _new_record:
-		_save_best()
-	hud.message("GAME OVER", "Score : %d\n%s\n\n%s" % [score, rec, how], 99999.0)
+	_touch_active = false
+	if capture_dir == "":
+		menus.add_score(score, shown_sector, maxi(wave, 1))
+	hud.boss_bar.visible = false
 	audio.play_ui("game_over", -2.0)
 	audio.music("titre", 3.0)
+	menus.open("over")
 	wave = 0
+
+
+## Pause (Échap / bouton Start) : le jeu se fige et le menu pause s'ouvre.
+func pause() -> void:
+	if state != "play":
+		return
+	get_tree().paused = true
+	_beam_sound.stream_paused = true
+	menus.open("pause")
+
+
+func resume() -> void:
+	get_tree().paused = false
+	_beam_sound.stream_paused = false
+	menus.close()
+
+
+func abandon() -> void:
+	resume()
+	_game_over()
 
 
 # ------------------------------------------------------------------ vagues
@@ -358,7 +377,7 @@ func _sector_of(w: int) -> int:
 
 func _next_wave() -> void:
 	wave += 1
-	difficulty = 1.0 + floor((wave - 1) / 6.0) * 0.6
+	difficulty = (1.0 + floor((wave - 1) / 6.0) * 0.6) * Menus.DIFF_ENEMY[menus.difficulty]
 	_spawn_queue.clear()
 	_wave_clock = 0.0
 	var kind := wave % 6
@@ -464,7 +483,7 @@ func _update_waves(delta: float) -> void:
 		# Après un boss : on laisse le temps de ramasser les cristaux, puis boutique.
 		if wave % 6 == 0 and _shop_wave != wave:
 			if _idle > 6.0 or (_idle > 2.5 and not _has_gems()):
-				_open_shop()
+				open_shop()
 			return
 		_next_wave()
 
@@ -858,7 +877,7 @@ func _collect(u: PowerUp) -> void:
 func _damage_player(amount: float) -> void:
 	if player.invulnerable > 0.0 or beam_time > 0.0 or state != "play" or capture_dir != "":
 		return
-	shield -= amount
+	shield -= amount * Menus.DIFF_DAMAGE[menus.difficulty]
 	player.shield_hit()
 	audio.play_at("hit", player.global_position, -2.0)
 	_shake = maxf(_shake, 0.35)
@@ -880,14 +899,16 @@ func _damage_player(amount: float) -> void:
 
 # ------------------------------------------------------------------ entrées
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventScreenTouch:
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
 		_is_touch = true
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
+		hud.message("", "Musique : " + ("oui" if audio.toggle_music() else "non"), 1.2)
+		return
+	# Quand un menu est ouvert, c'est lui qui lit les touches (et les lignes se touchent au doigt).
+	if menus.current != "" or state != "play":
+		return
+	if event is InputEventScreenTouch:
 		if event.pressed:
-			if state == "shop":
-				return
-			if state != "play":
-				_start_from_menu()
-				return
 			if event.position.x < get_viewport().get_visible_rect().size.x * 0.75:
 				_touch_active = true
 				_touch_target = Vector2(player.position.x, player.position.y)
@@ -900,29 +921,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		_touch_target.x = clampf(_touch_target.x, -Player.BOUNDS.x, Player.BOUNDS.x)
 		_touch_target.y = clampf(_touch_target.y, -Player.BOUNDS.y, Player.BOUNDS.y)
 	elif event.is_action_pressed("pause"):
-		if state == "play":
-			get_tree().paused = not get_tree().paused
-			if get_tree().paused:
-				hud.message("PAUSE", "Échap pour reprendre", 99999.0)
-			else:
-				hud.message("", "", 0.1)
-		elif state == "shop":
-			_close_shop()
-		elif state == "title" and event is InputEventKey:
-			get_tree().quit()
-	elif state == "shop":
-		return
-	elif event.is_action_pressed("start") and state != "play":
-		_start_from_menu()
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
-		hud.message("", "Musique : " + ("oui" if audio.toggle_music() else "non"), 1.2)
+		pause()
 	elif event.is_action_pressed("super"):
 		_try_super()
 
 
-func _start_from_menu() -> void:
+func start_from_menu() -> void:
 	audio.play_ui("start", -4.0)
-	if state == "over":
+	if state == "over" or state == "title":
 		wave = 0
 	_start_game()
 
@@ -955,18 +961,13 @@ func _process(delta: float) -> void:
 	if get_tree().paused:
 		return
 	_update_camera(delta)
-	if state == "shop":
-		_update_shop(delta)
+	if state != "play":
+		# Titre, fin de partie, boutique : le vaisseau flotte doucement.
+		var bob := Vector3(0, -1.0 + sin(Time.get_ticks_msec() * 0.001) * 0.4, 0)
+		player.position = player.position.lerp(bob, clampf(delta * 2.0, 0.0, 1.0))
 		_update_options(delta)
 		_update_hud()
 		_update_capture(delta)
-		return
-	if xr_active and state != "play":
-		if _xr_buttons().x == 1:
-			_start_from_menu()
-	if state != "play":
-		player.position.y = -1.0 + sin(Time.get_ticks_msec() * 0.001) * 0.4
-		_update_hud()
 		return
 
 	_prune()
@@ -1001,9 +1002,6 @@ func _process(delta: float) -> void:
 		audio.play_ui("super_ready", -4.0)
 	_super_was_ready = ready
 	_engine.pitch_scale = 1.0 + player.velocity.length() * 0.025
-	if score > best_score and capture_dir == "":
-		best_score = score
-		_new_record = true
 	_update_hud()
 	_update_capture(delta)
 
@@ -1019,7 +1017,14 @@ func _update_camera(delta: float) -> void:
 	camera.position = camera.position.lerp(target_pos, clampf(delta * 5.0, 0.0, 1.0))
 	var look := Vector3(p.x * 0.6, p.y * 0.5 - 0.5, -28.0)
 	camera.look_at(look, Vector3.UP)
-	if _shake > 0.0:
+	if state == "title":
+		# Écran titre : la caméra tourne lentement autour du vaisseau.
+		_title_time += delta
+		# Vue de trois quarts avant, le vaisseau dans le haut de l'écran au-dessus du menu.
+		var a := PI * 0.78 + sin(_title_time * 0.2) * 0.35
+		camera.position = Vector3(sin(a) * 9.0, 1.5 + sin(_title_time * 0.4) * 0.6, cos(a) * 9.0)
+		camera.look_at(player.position + Vector3(0, -3.2, 0), Vector3.UP)
+	if _shake > 0.0 and menus.shake:
 		var s := _shake * _shake
 		camera.position += Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * s * 0.8
 		camera.rotate_z(randf_range(-1, 1) * s * 0.03)
@@ -1031,10 +1036,8 @@ func _update_hud() -> void:
 		hud.boss_bar.value = boss.hp / boss.max_hp * 100.0
 	if _xr_hud != null:
 		_xr_hud.text = "%08d   VIES %d   BOUCLIER %d%%   SUPER %d%%" % [score, lives, int(shield), int(super_charge)]
-		if state == "shop":
-			_xr_hud.text = _shop_text()
-		elif state != "play":
-			_xr_hud.text = hud.center_label.text + "\n" + hud.sub_label.text
+		if menus.current != "":
+			_xr_hud.text = menus.text()
 
 
 # ------------------------------------------------------------------ mode capture
@@ -1056,11 +1059,11 @@ func _autopilot(delta: float) -> void:
 		_spawn_queue.clear()
 		boss = null
 		hud.boss_bar.visible = false
-		_open_shop()
-		# Démonstration : on achète une option latérale puis on se place sur le blindage.
-		get_tree().create_timer(1.0).timeout.connect(func(): _shop_move(2); _shop_buy())
-		get_tree().create_timer(1.6).timeout.connect(func(): _shop_move(1))
-		get_tree().create_timer(2.2).timeout.connect(func(): _shop_buy(); _shop_move(4); _shop_buy())
+		open_shop()
+		# Démonstration : on achète une option latérale puis le blindage, et on repart.
+		get_tree().create_timer(1.0).timeout.connect(func(): menus.move(2); menus.activate(0))
+		get_tree().create_timer(1.6).timeout.connect(func(): menus.move(1))
+		get_tree().create_timer(2.2).timeout.connect(func(): menus.activate(0); menus.move(4); menus.activate(0))
 	if _capture_super_at >= 0.0 and _capture_clock >= _capture_super_at:
 		_capture_super_at = -1.0
 		super_charge = 100.0
@@ -1090,11 +1093,9 @@ func _has_gems() -> bool:
 	return false
 
 
-func _open_shop() -> void:
+func open_shop() -> void:
 	state = "shop"
 	_shop_wave = wave
-	_shop_sel = 0
-	_xr_trigger_held = true
 	beam.visible = false
 	beam_time = 0.0
 	_beam_sound.stop()
@@ -1106,14 +1107,13 @@ func _open_shop() -> void:
 		if is_instance_valid(p):
 			p.queue_free()
 	enemy_shots.clear()
-	hud.open_shop("BOUTIQUE  -  SECTEUR %d TERMINÉ" % shown_sector)
 	audio.music("titre", 2.0)
 	audio.play_ui("powerup", -4.0)
-	_refresh_shop()
+	menus.open("shop")
 
 
-func _close_shop() -> void:
-	hud.close_shop()
+func close_shop() -> void:
+	menus.close()
 	state = "play"
 	_fire_cooldown = 0.4
 	_idle = 0.0
@@ -1150,7 +1150,7 @@ func _shop_available(item: Dictionary) -> bool:
 	return lv[0] < lv[1]
 
 
-func _shop_rows() -> Array:
+func shop_rows() -> Array:
 	var rows := []
 	for item in SHOP:
 		var id: String = item["id"]
@@ -1169,45 +1169,23 @@ func _shop_rows() -> Array:
 	return rows
 
 
-func _refresh_shop() -> void:
-	var item: Dictionary = SHOP[_shop_sel]
-	var desc: String = item["desc"]
+func shop_desc(index: int) -> String:
+	var item: Dictionary = SHOP[clampi(index, 0, SHOP.size() - 1)]
 	if item["id"] == "sortir":
-		desc = "Quitter la boutique et sauter vers le secteur %d." % (shown_sector + 1)
-	hud.set_shop(_shop_rows(), _shop_sel, credits, desc)
+		return "Quitter la boutique et sauter vers le secteur %d." % (shown_sector + 1)
+	return item["desc"]
 
 
-func _shop_text() -> String:
-	var lines := ["BOUTIQUE   CRÉDITS %d" % credits]
-	var rows := _shop_rows()
-	for i in rows.size():
-		lines.append(("> " if i == _shop_sel else "  ") + rows[i]["name"] + "  " + rows[i]["price"])
-	return "\n".join(lines)
-
-
-func _shop_move(step: int) -> void:
-	_shop_sel = wrapi(_shop_sel + step, 0, SHOP.size())
-	audio.play_ui("menu", -10.0)
-	_refresh_shop()
-
-
-func _shop_click(index: int) -> void:
-	if state != "shop":
-		return
-	_shop_sel = index
-	_shop_buy()
-
-
-func _shop_buy() -> void:
-	var item: Dictionary = SHOP[_shop_sel]
+func shop_buy(index: int) -> void:
+	var item: Dictionary = SHOP[index]
 	var id: String = item["id"]
 	if id == "sortir":
-		_close_shop()
+		close_shop()
 		return
 	var price := _shop_price(item)
 	if not _shop_available(item) or credits < price:
 		audio.play_ui("deny", -6.0)
-		_refresh_shop()
+		menus.refresh()
 		return
 	credits -= price
 	match id:
@@ -1223,32 +1201,7 @@ func _shop_buy() -> void:
 		"super": super_charge = 100.0
 	audio.play_ui("buy", -4.0)
 	hud.flash(0.25, Color(1.0, 0.85, 0.4))
-	_refresh_shop()
-
-
-func _update_shop(delta: float) -> void:
-	player.position = player.position.lerp(Vector3(0, -1.0 + sin(Time.get_ticks_msec() * 0.001) * 0.4, 0), clampf(delta * 2.0, 0.0, 1.0))
-	if capture_dir != "":
-		return
-	if Input.is_action_just_pressed("move_up"):
-		_shop_move(-1)
-	elif Input.is_action_just_pressed("move_down"):
-		_shop_move(1)
-	if Input.is_action_just_pressed("fire") or Input.is_action_just_pressed("start"):
-		_shop_buy()
-	if xr_active:
-		# Stick des manettes : un cran par mouvement ; gâchette pour acheter.
-		var v := _input_vector()
-		_shop_stick -= delta
-		if absf(v.y) > 0.6 and _shop_stick <= 0.0:
-			_shop_move(-1 if v.y > 0.0 else 1)
-			_shop_stick = 0.3
-		elif absf(v.y) < 0.3:
-			_shop_stick = 0.0
-		var b := _xr_buttons()
-		if b.x == 1 and not _xr_trigger_held:
-			_shop_buy()
-		_xr_trigger_held = b.x == 1
+	menus.refresh()
 
 
 # ------------------------------------------------------------------ options latérales
@@ -1293,3 +1246,29 @@ func _update_options(delta: float) -> void:
 		var ring := o.get_node("Anneau") as Node3D
 		ring.rotation.x += delta * 3.0
 		ring.rotation.y += delta * 2.0
+
+
+## Mode capture des menus : remplit un faux tableau de scores pour la photo.
+func _capture_menus() -> void:
+	if menus.scores.is_empty():
+		var demo := [[48250, 3, 15], [36900, 2, 11], [22400, 2, 8], [15100, 1, 6], [9800, 1, 4]]
+		for d in demo:
+			menus.scores.append({"score": d[0], "sector": d[1], "wave": d[2], "date": "15/12"})
+	show_title()
+	match _capture_menu:
+		"options":
+			menus.open("options")
+			menus.sel = 2
+			menus.refresh()
+		"scores":
+			menus.last_rank = 2
+			menus.open("scores")
+		"over":
+			state = "over"
+			player.visible = false
+			score = 22400
+			menus.last_rank = 2
+			menus.open("over")
+		"pause":
+			_start_game()
+			menus.open("pause")

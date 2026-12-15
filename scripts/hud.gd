@@ -1,10 +1,10 @@
 class_name Hud
 extends CanvasLayer
 ## Interface : score, crédits, vies, bouclier, jauge de super tir, messages,
-## boutique entre les secteurs et boutons tactiles sur téléphone.
+## panneau de menus (titre, options, pause, scores, boutique) et boutons tactiles sur téléphone.
 
 signal super_pressed
-signal shop_clicked(index: int)
+signal menu_clicked(index: int)
 
 const GOLD := Color(1.0, 0.82, 0.3)
 const CYAN := Color(0.35, 0.85, 1.0)
@@ -20,13 +20,15 @@ var boss_bar: ProgressBar
 var super_button: Button
 var credits_label: Label
 var _flash: ColorRect
+var _bottom: Control
 var _msg_time := 0.0
-var _shop: PanelContainer
-var _shop_title: Label
-var _shop_credits: Label
-var _shop_desc: Label
-var _shop_list: VBoxContainer
-var _shop_rows: Array[Button] = []
+var _menu: PanelContainer
+var _menu_title: Label
+var _menu_header: Label
+var _menu_desc: Label
+var _menu_help: Label
+var _menu_list: VBoxContainer
+var _menu_rows: Array[Button] = []
 var _row_style: StyleBoxFlat
 var _row_sel_style: StyleBoxFlat
 
@@ -62,6 +64,7 @@ func _ready() -> void:
 	_place(bottom, Vector4(0, 1, 0, 1), Vector4(40, -170, 560, -30))
 	bottom.add_theme_constant_override("separation", 8)
 	root.add_child(bottom)
+	_bottom = bottom
 	_small(bottom, "BOUCLIER")
 	shield_bar = _bar(bottom, Color(0.3, 0.9, 1.0))
 	super_label = _small(bottom, "SUPER TIR")
@@ -80,13 +83,17 @@ func _ready() -> void:
 	super_button.visible = DisplayServer.is_touchscreen_available() and OS.has_feature("mobile")
 	super_button.button_down.connect(func(): super_pressed.emit())
 	root.add_child(super_button)
-	_make_shop(root)
+	_make_menu(root)
 
 
-# ------------------------------------------------------------------ boutique
-func _make_shop(root: Control) -> void:
-	_shop = PanelContainer.new()
-	_place(_shop, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-560, -400, 560, 420))
+# ------------------------------------------------------------------ menus
+## Panneau unique pour tous les menus : il prend la taille de son contenu, centré à l'écran.
+func _make_menu(root: Control) -> void:
+	_menu = PanelContainer.new()
+	_place(_menu, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(0, 0, 0, 0))
+	_menu.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_menu.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_menu.custom_minimum_size = Vector2(1120, 0)
 	var bg := StyleBoxFlat.new()
 	bg.bg_color = Color(0.02, 0.04, 0.09, 0.86)
 	bg.border_color = Color(CYAN.r, CYAN.g, CYAN.b, 0.8)
@@ -95,27 +102,26 @@ func _make_shop(root: Control) -> void:
 	bg.set_content_margin_all(28)
 	bg.shadow_color = Color(0.2, 0.6, 1.0, 0.25)
 	bg.shadow_size = 24
-	_shop.add_theme_stylebox_override("panel", bg)
-	_shop.visible = false
-	root.add_child(_shop)
+	_menu.add_theme_stylebox_override("panel", bg)
+	_menu.visible = false
+	root.add_child(_menu)
 
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
-	_shop.add_child(col)
-	_shop_title = _label(col, 52, Color(1, 0.95, 0.85))
-	_shop_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_shop_credits = _label(col, 34, GOLD)
-	_shop_credits.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_shop_list = VBoxContainer.new()
-	_shop_list.add_theme_constant_override("separation", 6)
-	_shop_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	col.add_child(_shop_list)
-	_shop_desc = _label(col, 24, Color(0.75, 0.85, 1.0))
-	_shop_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_shop_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var help := _label(col, 20, Color(0.6, 0.65, 0.75))
-	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	help.text = "Toucher un article pour l'acheter" if super_button.visible else "Haut / Bas : choisir   Espace / A : acheter   Échap : continuer"
+	_menu.add_child(col)
+	_menu_title = _label(col, 52, Color(1, 0.95, 0.85))
+	_menu_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_menu_header = _label(col, 34, GOLD)
+	_menu_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_menu_list = VBoxContainer.new()
+	_menu_list.add_theme_constant_override("separation", 6)
+	col.add_child(_menu_list)
+	_menu_desc = _label(col, 24, Color(0.75, 0.85, 1.0))
+	_menu_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_menu_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_menu_desc.custom_minimum_size = Vector2(1060, 0)
+	_menu_help = _label(col, 20, Color(0.6, 0.65, 0.75))
+	_menu_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 	_row_style = StyleBoxFlat.new()
 	_row_style.bg_color = Color(0.08, 0.12, 0.2, 0.6)
@@ -127,25 +133,44 @@ func _make_shop(root: Control) -> void:
 	_row_sel_style.set_border_width_all(2)
 
 
-func open_shop(title: String) -> void:
-	_shop_title.text = title
-	_shop.visible = true
+## Cache le score, les jauges et les infos de partie (écran titre).
+func show_stats(on: bool) -> void:
+	score_label.visible = on
+	credits_label.visible = on
+	info_label.visible = on
+	_bottom.visible = on
+
+
+func open_menu(title: String, help: String) -> void:
+	_menu_title.text = title
+	_menu_help.text = help
+	_menu.visible = true
 	message("", "", 0.01)
 
 
-func close_shop() -> void:
-	_shop.visible = false
+## Décale le panneau vers le bas (écran titre : on laisse voir le vaisseau au-dessus).
+func set_menu_shift(y: float) -> void:
+	_menu.offset_top = y
+	_menu.offset_bottom = y
+	_menu.reset_size()
 
 
-func is_shop_open() -> bool:
-	return _shop.visible
+func close_menu() -> void:
+	_menu.visible = false
 
 
-## rows : [{name, price, owned, ok}] ; ok = achetable maintenant.
-func set_shop(rows: Array, selected: int, credits: int, desc: String) -> void:
-	_shop_credits.text = "CRÉDITS : %d" % credits
-	_shop_desc.text = desc
-	while _shop_rows.size() < rows.size():
+func is_menu_open() -> bool:
+	return _menu.visible
+
+
+## rows : [{name, owned, price, ok}] ; owned = colonne du milieu, price = colonne de droite,
+## ok = faux pour griser la ligne.
+func set_menu(rows: Array, selected: int, header: String, desc: String) -> void:
+	_menu_header.text = header
+	_menu_header.visible = header != ""
+	_menu_desc.text = desc
+	_menu_desc.visible = desc != ""
+	while _menu_rows.size() < rows.size():
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size = Vector2(0, 58)
@@ -166,13 +191,13 @@ func set_shop(rows: Array, selected: int, credits: int, desc: String) -> void:
 		var pr := _label(h, 30, GOLD)
 		pr.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		pr.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		pr.custom_minimum_size = Vector2(170, 0)
-		var idx := _shop_rows.size()
-		b.pressed.connect(func(): shop_clicked.emit(idx))
-		_shop_list.add_child(b)
-		_shop_rows.append(b)
-	for i in _shop_rows.size():
-		var b := _shop_rows[i]
+		pr.custom_minimum_size = Vector2(240, 0)
+		var idx := _menu_rows.size()
+		b.pressed.connect(func(): menu_clicked.emit(idx))
+		_menu_list.add_child(b)
+		_menu_rows.append(b)
+	for i in _menu_rows.size():
+		var b := _menu_rows[i]
 		b.visible = i < rows.size()
 		if not b.visible:
 			continue
@@ -185,6 +210,7 @@ func set_shop(rows: Array, selected: int, credits: int, desc: String) -> void:
 		var st := _row_sel_style if i == selected else _row_style
 		b.add_theme_stylebox_override("normal", st)
 		b.add_theme_stylebox_override("hover", st)
+	_menu.reset_size()
 
 
 ## Ancre un contrôle : anchors = (gauche, haut, droite, bas), offsets en pixels.
