@@ -35,11 +35,10 @@ var _wave_clock := 0.0
 var _fire_cooldown := 0.0
 var _volley := 0
 var _shake := 0.0
-var _sounds: Array[AudioStreamPlayer] = []
-var _sound_idx := 0
+var audio: GameAudio
 var _beam_sound: AudioStreamPlayer
-var _music: AudioStreamPlayer
-var _music_track := ""
+var _engine: AudioStreamPlayer3D
+var _super_was_ready := false
 var _ring_timer := 0.0
 var best_score := 0
 var _new_record := false
@@ -233,31 +232,15 @@ func _make_beam() -> void:
 
 
 func _make_audio() -> void:
-	for i in 14:
-		var p := AudioStreamPlayer.new()
-		add_child(p)
-		_sounds.append(p)
+	audio = GameAudio.new()
+	add_child(audio)
 	_beam_sound = AudioStreamPlayer.new()
 	_beam_sound.stream = Res.sound("beam")
+	_beam_sound.bus = &"Effets"
+	_beam_sound.volume_db = -3.0
 	add_child(_beam_sound)
-	_music = AudioStreamPlayer.new()
-	_music.volume_db = -9.0
-	add_child(_music)
+	_engine = audio.make_engine(player)
 	best_score = _load_best()
-
-
-## Lance une boucle musicale (combat ou boss), sans la relancer si elle joue déjà.
-func play_music(track: String) -> void:
-	if _music_track == track and _music.playing:
-		return
-	_music_track = track
-	var stream: AudioStream = load("res://assets/music/%s.wav" % track)
-	if stream is AudioStreamWAV:
-		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		stream.loop_begin = 0
-		stream.loop_end = int(stream.get_length() * stream.mix_rate)
-	_music.stream = stream
-	_music.play()
 
 
 func _load_best() -> int:
@@ -273,23 +256,14 @@ func _save_best() -> void:
 	cfg.save("user://record.cfg")
 
 
-func sfx(name: String, volume_db: float = -6.0, pitch: float = 1.0) -> void:
-	var p := _sounds[_sound_idx]
-	_sound_idx = (_sound_idx + 1) % _sounds.size()
-	p.stream = Res.sound(name)
-	p.volume_db = volume_db
-	p.pitch_scale = pitch * randf_range(0.95, 1.05)
-	p.play()
-
-
 # ------------------------------------------------------------------ états
 func _show_title() -> void:
 	state = "title"
 	player.position = Vector3(0, -1.0, 0)
 	var how := "Toucher l'écran pour commencer" if _is_touch else "Espace / Entrée / bouton A pour commencer"
 	var rec := ("RECORD : %d\n\n" % best_score) if best_score > 0 else ""
-	hud.message("NOVA STRIKE", rec + how + "\n\nDéplacement : flèches ou ZQSD   Tir : Espace   Super tir : B", 99999.0)
-	play_music("combat")
+	hud.message("NOVA STRIKE", rec + how + "\n\nDéplacement : flèches ou ZQSD   Tir : Espace   Super tir : B   Musique : M", 99999.0)
+	audio.music("titre")
 
 
 func _start_game() -> void:
@@ -324,7 +298,8 @@ func _game_over() -> void:
 	if _new_record:
 		_save_best()
 	hud.message("GAME OVER", "Score : %d\n%s\n\n%s" % [score, rec, how], 99999.0)
-	play_music("combat")
+	audio.play_ui("game_over", -2.0)
+	audio.music("titre", 3.0)
 	wave = 0
 
 
@@ -364,7 +339,11 @@ func _next_wave() -> void:
 				_queue(t + 5.0 + i * 1.5, "interceptor", _rand_xy(), 2, randf() * 6.0)
 		0:
 			_queue(t + 1.0, "boss", Vector2(0, 4.5), 3, 0.0)
-	play_music("boss" if kind == 0 else "combat")
+	audio.music("boss" if kind == 0 else "combat")
+	if kind == 0:
+		audio.play_ui("boss_alarm", -3.0)
+	else:
+		audio.play_ui("wave_start", -8.0)
 	var title := "VAGUE %d" % wave
 	var sub := "ALERTE : VAISSEAU AMIRAL !" if kind == 0 else ""
 	hud.message(title, sub, 2.2)
@@ -423,11 +402,16 @@ func _player_fire() -> void:
 			m.prev_position = m.position
 			actors.add_child(m)
 			shots.append(m)
-		sfx("missile", -14.0)
+		audio.play_at("missile", player.global_position, -8.0)
 	if lv >= 5:
 		for a in [-0.3, 0.3]:
 			_add_shot(player.muzzle(0), Vector3(sin(a), 0.05, -cos(a)) * 130.0, 1.0, Color(1.0, 0.8, 0.3))
-	sfx("laser", -16.0, 1.0 + lv * 0.03)
+	var muzzle := player.muzzle(0)
+	audio.play_at("laser", muzzle, -10.0, 1.0 + lv * 0.02)
+	if lv >= 2 and _volley % 2 == 0:
+		audio.play_at("laser_heavy", muzzle, -12.0)
+	if lv >= 3 and _volley % 3 == 1:
+		audio.play_at("laser_spread", muzzle, -13.0)
 
 
 func _add_shot(pos: Vector3, vel: Vector3, dmg: float, col: Color) -> void:
@@ -476,7 +460,7 @@ func _on_enemy_fire(e: Enemy, kind: String) -> void:
 				for k in 3:
 					var dir := (target - e.global_position).normalized().rotated(Vector3.UP, (k - 1) * 0.06)
 					_enemy_orb(e.global_position + Vector3(0, -1, 6), dir * 38.0, Color(1.0, 0.6, 0.1), 0.5)
-	sfx("enemy_shot", -18.0)
+	audio.play_at("boss_shot" if kind == "boss" else "enemy_shot", e.global_position, -2.0 if kind == "boss" else -6.0, 1.0, 0.05)
 
 
 func _enemy_orb(pos: Vector3, vel: Vector3, col: Color, size: float = 0.4) -> void:
@@ -569,6 +553,7 @@ func _collisions() -> void:
 		for e in enemies:
 			if p.segment_distance(e.global_position) < e.radius + p.radius:
 				Fx.sparks(actors, p.global_position)
+				audio.play_at("impact", p.global_position, -14.0, randf_range(0.9, 1.3), 0.03)
 				if e.hit(p.damage):
 					_kill_enemy(e)
 				shots.erase(p)
@@ -628,11 +613,13 @@ func _kill_enemy(e: Enemy, give_points: bool = true) -> void:
 		for i in (10 if e.kind == "boss" else 4):
 			var off := Vector3(randf_range(-1, 1), randf_range(-0.5, 0.5), randf_range(-1, 1)) * e.radius
 			get_tree().create_timer(0.12 * i).timeout.connect(func(): Fx.explosion(actors, e.global_position + off, 1.4))
-		sfx("explosion_big", -2.0)
+		audio.play_at("explosion_big", e.global_position, 4.0)
+		audio.duck(10.0 if e.kind == "boss" else 5.0, 2.0)
 		_shake = 0.8 if e.kind == "boss" else 0.4
 		hud.flash(0.5, Color(1.0, 0.8, 0.5))
 	else:
-		sfx("explosion", -8.0, randf_range(0.85, 1.15))
+		var boom := "explosion" if e.kind == "interceptor" else "explosion_small"
+		audio.play_at(boom, e.global_position, 0.0, randf_range(0.85, 1.15))
 		_shake = maxf(_shake, 0.12)
 	if give_points:
 		score += e.points
@@ -671,7 +658,7 @@ func _collect(u: PowerUp) -> void:
 			super_charge = minf(100.0, super_charge + 50.0)
 			hud.message("", "SUPER TIR +50 %", 1.2)
 	score += 500
-	sfx("powerup", -6.0)
+	audio.play_ui({"W": "powerup_weapon", "S": "powerup_shield", "N": "powerup_super"}[u.kind], -4.0)
 	Fx.sparks(actors, u.global_position, Color(2, 3, 4))
 	u.queue_free()
 
@@ -681,13 +668,14 @@ func _damage_player(amount: float) -> void:
 		return
 	shield -= amount
 	player.shield_hit()
-	sfx("hit", -6.0)
+	audio.play_at("hit", player.global_position, -2.0)
 	_shake = maxf(_shake, 0.35)
 	hud.flash(0.35, Color(1.0, 0.2, 0.1))
 	if shield <= 0.0:
 		lives -= 1
 		Fx.explosion(actors, player.global_position, 1.6, Color(2, 2.5, 4))
-		sfx("explosion_big", -2.0)
+		audio.play_at("player_death", player.global_position, 2.0)
+		audio.duck(12.0, 2.5)
 		_shake = 0.7
 		if lives <= 0:
 			_game_over()
@@ -728,11 +716,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_tree().quit()
 	elif event.is_action_pressed("start") and state != "play":
 		_start_from_menu()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
+		hud.message("", "Musique : " + ("oui" if audio.toggle_music() else "non"), 1.2)
 	elif event.is_action_pressed("super"):
 		_try_super()
 
 
 func _start_from_menu() -> void:
+	audio.play_ui("start", -4.0)
 	if state == "over":
 		wave = 0
 	_start_game()
@@ -800,6 +791,11 @@ func _process(delta: float) -> void:
 
 	_update_beam(delta)
 	_collisions()
+	var ready := super_charge >= 100.0
+	if ready and not _super_was_ready:
+		audio.play_ui("super_ready", -4.0)
+	_super_was_ready = ready
+	_engine.pitch_scale = 1.0 + player.velocity.length() * 0.025
 	if score > best_score and capture_dir == "":
 		best_score = score
 		_new_record = true

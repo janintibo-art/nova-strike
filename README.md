@@ -24,6 +24,7 @@ sont sur la page **Releases → « dernier »** :
 | Tirer | Espace | A / RB / gâchette droite | Automatique | Gâchette |
 | Super tir | B ou Maj | B / Y / gâchette gauche | Bouton SUPER | A/X ou poignée |
 | Pause | Échap ou P | Start | | |
+| Musique oui/non | M | | | |
 
 ## Le jeu
 
@@ -45,12 +46,26 @@ scripts/player.gd         vaisseau du joueur
 scripts/enemy.gd          ennemis et leurs motifs de vol
 shaders/                  ciel étoilé, planètes, atmosphères, anneaux, rayon
 assets/models/*.glb       modèles générés par tools/blender/make_models.py
+scripts/audio.gd          son 3D, bus Musique/Effets/Interface, fondus de musique
 assets/sfx/*.wav          bruitages générés par tools/make_sfx.py
-assets/music/*.wav        musiques générées par tools/make_music.py
+assets/music/*.wav        musiques (titre, combat, boss) générées par tools/make_music.py
+tools/audio_dsp.py        boîte à outils de synthèse (filtres, réverbération, supersaw)
 .github/workflows/        compilation automatique (.exe + .apk)
 ```
 
 Régénérer les modèles : `blender --background --python tools/blender/make_models.py`
+
+## Sons et musiques
+
+Tous les sons sont fabriqués par programme (Python, numpy et scipy) : aucun fichier
+téléchargé, aucun droit d'auteur. La compilation GitHub les régénère à chaque envoi,
+donc les zips de mise à jour restent légers. Pour les refaire sur PC :
+
+```
+pip install numpy scipy
+python tools/make_sfx.py
+python tools/make_music.py
+```
 
 ## Captures automatiques
 

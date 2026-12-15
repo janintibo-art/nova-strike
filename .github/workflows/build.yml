@@ -17,17 +17,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Récupérer le code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Java 17 (pour l'APK)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Cache de Godot
         id: cache-godot
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             ~/godot-bin
@@ -63,6 +63,13 @@ jobs:
           sed -i 's/^ *//' ~/.config/godot/editor_settings-${GODOT_VERSION}.tres
           cat ~/.config/godot/editor_settings-${GODOT_VERSION}.tres
 
+      - name: Générer les sons et les musiques
+        run: |
+          python3 -m venv /tmp/sons
+          /tmp/sons/bin/pip install --quiet numpy scipy
+          /tmp/sons/bin/python tools/make_sfx.py
+          /tmp/sons/bin/python tools/make_music.py
+
       - name: Importer les ressources
         run: ~/godot-bin/godot --headless --import
 
@@ -85,7 +92,7 @@ jobs:
           test -s build/android/NovaStrike.apk
 
       - name: Garder les fichiers (artefacts)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: nova-strike-${{ github.run_number }}
           path: |
@@ -110,17 +117,17 @@ jobs:
     continue-on-error: true
     steps:
       - name: Récupérer le code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Cache de Godot
         id: cache-godot
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             ~/godot-bin
@@ -163,6 +170,13 @@ jobs:
           mv asset/addons/godotopenxrvendors addons/
           rm -rf asset godotopenxrvendorsaddon.zip
 
+      - name: Générer les sons et les musiques
+        run: |
+          python3 -m venv /tmp/sons
+          /tmp/sons/bin/pip install --quiet numpy scipy
+          /tmp/sons/bin/python tools/make_sfx.py
+          /tmp/sons/bin/python tools/make_music.py
+
       - name: Importer les ressources
         run: |
           ~/godot-bin/godot --headless --import
@@ -177,6 +191,12 @@ jobs:
           mkdir -p build/quest
           ~/godot-bin/godot --headless --install-android-build-template --export-debug "Quest" build/quest/NovaStrike_Quest.apk
           test -s build/quest/NovaStrike_Quest.apk
+
+      - name: Garder l'APK Quest (artefact)
+        uses: actions/upload-artifact@v6
+        with:
+          name: nova-strike-quest-${{ github.run_number }}
+          path: build/quest/NovaStrike_Quest.apk
 
       - name: Ajouter l'APK Quest à la page "dernier"
         env:
