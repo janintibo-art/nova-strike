@@ -51,6 +51,16 @@ sont sur la page **Releases → « dernier »** :
 - Le HUD complet (score, jauges, menus) flotte devant toi. Bouton Menu : pause. Bouton B : retour.
 - Les deux réglages sont dans Options. Sans casque, `--vr-sim` simule la vue VR sur PC.
 
+## Test de fluidité (PC)
+
+- Lancer le jeu avec `-- --perf` : les images par seconde s'affichent en haut à gauche
+  (ou devant les yeux dans le casque), vert = fluide, rouge = saccades. F3 cache/montre.
+- Un rapport est écrit toutes les 10 s et à la fermeture : `--perf-log=DOSSIER`
+  (sinon `user://perf`), `--perf-nom=NOM`, `--perf-duree=S` pour arrêter tout seul.
+  Fichier `NOM_date.csv` (une ligne par seconde) et `NOM_date_resume.txt` (moyenne,
+  1 % les plus lentes, images en retard, pire image et où, verdict).
+- Dans l'éditeur, F5 lance déjà avec `--perf`.
+
 ## Menus
 
 - **Menu principal** : jouer, options, meilleurs scores, quitter.

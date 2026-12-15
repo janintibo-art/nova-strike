@@ -19,6 +19,14 @@ boot_splash/bg_color=Color(0.01, 0.01, 0.03, 1)
 boot_splash/show_image=false
 config/icon="res://icon.svg"
 
+[editor]
+
+run/main_run_args="-- --perf"
+
+[autoload]
+
+PerfTest="*res://scripts/perf_test.gd"
+
 [display]
 
 window/size/viewport_width=1920
