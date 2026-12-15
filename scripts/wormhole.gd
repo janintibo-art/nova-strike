@@ -13,6 +13,8 @@ const COLORS := [
 	[Color(0.2, 1.0, 0.8), Color(1.0, 0.85, 0.3)],
 	[Color(1.0, 0.45, 0.1), Color(1.0, 0.15, 0.3)],
 	[Color(0.75, 0.3, 1.0), Color(1.0, 0.85, 1.0)],
+	[Color(0.5, 0.1, 0.8), Color(1.0, 0.55, 0.25)],
+	[Color(0.2, 0.9, 0.6), Color(0.4, 0.6, 1.0)],
 ]
 
 var curve := Curve3D.new()
@@ -79,7 +81,7 @@ func _build_tube(target_sector: int) -> void:
 	mi.mesh = st.commit()
 	_mat = ShaderMaterial.new()
 	_mat.shader = SHADER
-	var c: Array = COLORS[target_sector % COLORS.size()]
+	var c: Array = COLORS[SpaceEnv.env_index(target_sector) % COLORS.size()]
 	_mat.set_shader_parameter("col_a", c[0])
 	_mat.set_shader_parameter("col_b", c[1])
 	mi.material_override = _mat

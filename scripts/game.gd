@@ -623,6 +623,18 @@ func _victory(e: Enemy) -> void:
 	get_tree().create_timer(7.0, true, false, true).timeout.connect(_roll_credits)
 
 
+## Après la victoire : on garde le vaisseau, on passe par la boutique,
+## puis on plonge dans le trou noir vers le monde d'Élysion. Le jeu continue, en plus dur.
+func continue_beyond() -> void:
+	menus.undo_last_score()
+	menus.close()
+	state = "play"
+	player.visible = true
+	hud.show_stats(true)
+	_shop_wave = -1
+	open_shop()
+
+
 func _roll_credits() -> void:
 	if state != "ending":
 		return
@@ -675,7 +687,7 @@ func _next_wave() -> void:
 	var kind := wave % 6
 	var t := 1.5
 	var sec := _sector_of(wave)
-	if sec % SpaceEnv.SECTORS.size() != env.sector:
+	if SpaceEnv.env_index(sec) != env.sector:
 		if _use_wormhole():
 			# Trou de ver : la vague commencera à la sortie du tunnel.
 			wave -= 1
@@ -759,7 +771,7 @@ func _next_wave() -> void:
 
 ## Saut hyperespace vers un nouveau secteur : la poussière s'étire, flash, nouveau décor.
 func _warp_to(sec: int) -> void:
-	var info: Dictionary = SpaceEnv.SECTORS[sec % SpaceEnv.SECTORS.size()]
+	var info: Dictionary = SpaceEnv.SECTORS[SpaceEnv.env_index(sec)]
 	shown_sector = sec + 1
 	hud.message("SECTEUR %d" % (sec + 1), info["name"], 3.5)
 	audio.play_ui("wave_start", -2.0, 0.7)
@@ -1222,7 +1234,7 @@ func _kill_enemy(e: Enemy, give_points: bool = true) -> void:
 			u.setup(kinds[randi() % kinds.size()], e.position)
 			actors.add_child(u)
 			powerups.append(u)
-	if e.kind == "boss" and e.variant == Enemy.FINAL:
+	if e.kind == "boss" and e.variant == Enemy.FINAL and _sector_of(wave) == LAST_SECTOR:
 		_victory(e)
 	if e == boss:
 		boss = null
@@ -1803,7 +1815,10 @@ func _start_wormhole(sec: int) -> void:
 	if _sight != null:
 		_sight.visible = false
 	hud.flash(0.8, Color(0.7, 0.8, 1.0))
-	hud.message("TROU DE VER", "Accroche-toi !", 2.5)
+	if sec == SpaceEnv.FIRST_WORLD:
+		hud.message("TROU NOIR", "Au-delà de l'horizon...", 3.0)
+	else:
+		hud.message("TROU DE VER", "Accroche-toi !", 2.5)
 	audio.play_ui("wave_start", -2.0, 0.6)
 	_beam_sound.pitch_scale = 0.6
 	_beam_sound.play()
@@ -1854,7 +1869,7 @@ func _end_wormhole() -> void:
 	hud.flash(1.0, Color(1.0, 1.0, 1.0))
 	env.apply_sector(_worm_sector)
 	shown_sector = _worm_sector + 1
-	var info: Dictionary = SpaceEnv.SECTORS[_worm_sector % SpaceEnv.SECTORS.size()]
+	var info: Dictionary = SpaceEnv.SECTORS[SpaceEnv.env_index(_worm_sector)]
 	audio.play_at("explosion_big", player.global_position, -4.0, 1.4)
 	rumble(0.9, 0.5)
 	state = "play"

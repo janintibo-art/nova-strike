@@ -467,6 +467,62 @@ def make_omega():
     export("boss_omega")
 
 
+# ---------------------------------------------------------------- monde d'Élysion (après le trou noir)
+def make_world_props():
+    # Arche de roche géante : le vaisseau passe dessous.
+    reset()
+    rock = material("roche_arche", (0.32, 0.2, 0.17), 0.0, 0.9)
+    moss = material("lichen", (0.15, 0.55, 0.5), 0.0, 0.6, (0.1, 0.7, 0.6), 1.5)
+    pts = []
+    for i in range(25):
+        a = math.pi * i / 24
+        pts.append((math.cos(a), math.sin(a)))
+    for i, (x, z) in enumerate(pts):
+        r = 6.5 + 1.5 * math.sin(i * 1.7) + 2.0 * (1.0 - z)
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=r, location=(x * 38.0, 0, z * 34.0))
+        o = bpy.context.active_object
+        o.scale = (1.0, 1.3, 1.0)
+        o.rotation_euler = (i * 0.7, i * 1.3, i * 0.4)
+        assign(o, rock)
+        shade(o, False)
+    for side in (-1, 1):
+        bpy.ops.mesh.primitive_cone_add(vertices=7, radius1=9.0, radius2=4.5, depth=12, location=(38.0 * side, 0, -4))
+        o = bpy.context.active_object
+        assign(o, rock)
+        shade(o, False)
+        for k in range(4):
+            sphere("lichen%d_%d" % (side, k), (side * (36.0 + k), 2.0 * k - 3, 6 + k * 6), 1.2, moss, seg=8, rings=4)
+    export("monde_arche")
+
+    # Pic de cristal : grands prismes qui sortent de la mer.
+    reset()
+    base = material("roche_pic", (0.22, 0.14, 0.13), 0.0, 0.9)
+    crys = material("cristal", (0.2, 0.55, 0.75), 0.4, 0.15, (0.15, 0.6, 0.9), 0.9)
+    pink = material("cristal_rose", (0.75, 0.3, 0.6), 0.4, 0.15, (0.9, 0.25, 0.6), 0.9)
+    bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=7.0, radius2=2.5, depth=10, location=(0, 0, 0))
+    o = bpy.context.active_object
+    assign(o, base)
+    shade(o, False)
+    for k in range(7):
+        a = k * 2.4
+        h = 14 + (k * 7) % 12
+        x, y = math.cos(a) * (1.0 + k * 0.5), math.sin(a) * (1.0 + k * 0.5)
+        c = cone("prisme%d" % k, (x, y, 4 + h / 2), 1.2 + (k % 3) * 0.5, 0.0, h, crys if k % 3 else pink, verts=6, smooth=False)
+        c.rotation_euler = (math.cos(a) * 0.25, math.sin(a) * 0.25, a)
+    export("monde_cristal")
+
+    # Rocher-colonne érodé.
+    reset()
+    rock = material("roche_colonne", (0.36, 0.23, 0.18), 0.0, 0.9)
+    for k in range(5):
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=6.0 - k * 0.7, location=(math.sin(k) * 1.5, math.cos(k * 2) * 1.2, k * 7.0))
+        o = bpy.context.active_object
+        o.scale = (1.0, 1.0, 1.4)
+        assign(o, rock)
+        shade(o, False)
+    export("monde_colonne")
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     make_player()
@@ -482,3 +538,4 @@ if __name__ == "__main__":
     make_turret()
     make_guardian()
     make_omega()
+    make_world_props()

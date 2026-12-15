@@ -19,6 +19,8 @@ const COLORS := [
 	[Color(0.3, 1.0, 0.75), Color(1.0, 0.45, 0.1), Color(1.0, 0.9, 0.3)],
 	[Color(1.0, 0.45, 0.15), Color(1.0, 0.15, 0.25), Color(0.4, 0.9, 1.0)],
 	[Color(0.8, 0.4, 1.0), Color(1.0, 0.2, 0.45), Color(1.0, 0.85, 1.0)],
+	[Color(1.0, 0.6, 0.3), Color(1.0, 0.25, 0.2), Color(0.3, 1.0, 0.9)],
+	[Color(0.3, 1.0, 0.7), Color(1.0, 0.3, 0.4), Color(0.5, 0.7, 1.0)],
 ]
 
 var duration := 24.0
@@ -39,7 +41,7 @@ var _rise := 0.0
 
 func start(sector: int, p_duration: float = 24.0) -> void:
 	duration = p_duration
-	var c: Array = COLORS[sector % COLORS.size()]
+	var c: Array = COLORS[SpaceEnv.env_index(sector) % COLORS.size()]
 	_hull = StandardMaterial3D.new()
 	_hull.albedo_color = Color(0.17, 0.18, 0.22)
 	_hull.metallic = 0.35

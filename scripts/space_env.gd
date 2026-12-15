@@ -11,11 +11,16 @@ const RING_SHADER := preload("res://shaders/ring.gdshader")
 const ASTEROID_SCENE := preload("res://assets/models/asteroid.glb")
 const ABYSS_SHADER := preload("res://shaders/abyss.gdshader")
 const DISK_SHADER := preload("res://shaders/blackhole_disk.gdshader")
+const WORLD_SKY_SHADER := preload("res://shaders/world_sky.gdshader")
+## Premier décor « monde » (après le trou noir) dans SECTORS.
+const FIRST_WORLD := 4
 ## Couleurs de l'abîme par secteur : fond, nuages, lueur (couche haute puis couche basse).
 const ABYSS := [
 	[Color(0.06, 0.02, 0.14), Color(0.55, 0.38, 0.8), Color(1.0, 0.55, 0.9), Color(0.02, 0.05, 0.2), Color(0.2, 0.3, 0.9), Color(0.4, 0.8, 1.0)],
 	[Color(0.02, 0.1, 0.12), Color(0.45, 0.75, 0.75), Color(1.0, 0.9, 0.5), Color(0.02, 0.08, 0.06), Color(0.1, 0.45, 0.35), Color(0.6, 1.0, 0.7)],
 	[Color(0.12, 0.02, 0.01), Color(0.75, 0.3, 0.12), Color(1.0, 0.7, 0.2), Color(0.2, 0.02, 0.0), Color(0.9, 0.2, 0.02), Color(1.0, 0.85, 0.3)],
+	[Color(0.05, 0.0, 0.08), Color(0.5, 0.15, 0.6), Color(1.0, 0.6, 1.0), Color(0.08, 0.0, 0.05), Color(0.6, 0.05, 0.3), Color(1.0, 0.4, 0.7)],
+	[Color(0.05, 0.0, 0.08), Color(0.5, 0.15, 0.6), Color(1.0, 0.6, 1.0), Color(0.08, 0.0, 0.05), Color(0.6, 0.05, 0.3), Color(1.0, 0.4, 0.7)],
 	[Color(0.05, 0.0, 0.08), Color(0.5, 0.15, 0.6), Color(1.0, 0.6, 1.0), Color(0.08, 0.0, 0.05), Color(0.6, 0.05, 0.3), Color(1.0, 0.4, 0.7)],
 ]
 
@@ -112,6 +117,52 @@ const SECTORS := [
 					"night_lights": Color(0.8, 0.3, 1.0)}},
 		],
 	},
+	{
+		# Au-delà du trou noir : le monde d'Élysion, au coucher du soleil.
+		"name": "OCÉAN D'ÉLYSION",
+		"nebula": [Color(0, 0, 0), Color(0, 0, 0), Color(0, 0, 0)],
+		"nebula_strength": 0.0,
+		"galaxy": Vector3(0, 1, 0),
+		"sun_dir": Vector3(0.25, 0.07, -1.0),
+		"sun_color": Color(1.0, 0.68, 0.45),
+		"sun_sky": Color(1.0, 0.7, 0.4),
+		"sun_energy": 1.4,
+		"ambient": Color(0.38, 0.26, 0.32),
+		"fill": Color(0.4, 0.5, 1.0),
+		"dust": Color(1.0, 0.9, 0.8, 0.25),
+		"rocks": 0,
+		"planets": [],
+		"world": {
+			"zenith": Color(0.1, 0.08, 0.3), "horizon": Color(1.0, 0.42, 0.25), "sun": Color(1.0, 0.65, 0.35),
+			"cloud": Color(0.55, 0.28, 0.42), "moon_dir": Vector3(-0.55, 0.38, -0.75), "moon": Color(0.7, 0.6, 0.85),
+			"ring": Color(0.95, 0.8, 0.65), "stars": 0.25, "aurora": 0.0, "aurora_color": Color(0.2, 1.0, 0.6),
+			"sea_deep": Color(0.02, 0.08, 0.14), "sea_shallow": Color(0.12, 0.3, 0.38), "sea_glow": Color(0.3, 1.0, 0.9),
+			"glow": 0.6, "fog": Color(0.75, 0.4, 0.35), "fog_density": 0.0016,
+		},
+	},
+	{
+		# Élysion la nuit : aurores, planète géante éclairée, mer phosphorescente.
+		"name": "NUIT D'ÉLYSION",
+		"nebula": [Color(0, 0, 0), Color(0, 0, 0), Color(0, 0, 0)],
+		"nebula_strength": 0.0,
+		"galaxy": Vector3(0, 1, 0),
+		"sun_dir": Vector3(-0.35, 0.3, -1.0),
+		"sun_color": Color(0.55, 0.7, 1.0),
+		"sun_sky": Color(0.5, 0.65, 1.0),
+		"sun_energy": 0.9,
+		"ambient": Color(0.16, 0.2, 0.32),
+		"fill": Color(0.3, 0.9, 0.7),
+		"dust": Color(0.6, 1.0, 0.9, 0.3),
+		"rocks": 0,
+		"planets": [],
+		"world": {
+			"zenith": Color(0.01, 0.02, 0.06), "horizon": Color(0.08, 0.15, 0.3), "sun": Color(0.7, 0.8, 1.0),
+			"cloud": Color(0.08, 0.1, 0.18), "moon_dir": Vector3(0.45, 0.32, -0.85), "moon": Color(0.9, 0.85, 0.75),
+			"ring": Color(0.8, 0.85, 1.0), "stars": 1.2, "aurora": 1.0, "aurora_color": Color(0.2, 1.0, 0.55),
+			"sea_deep": Color(0.0, 0.03, 0.06), "sea_shallow": Color(0.02, 0.1, 0.16), "sea_glow": Color(0.2, 1.0, 0.7),
+			"glow": 2.0, "fog": Color(0.05, 0.1, 0.18), "fog_density": 0.0012,
+		},
+	},
 ]
 
 ## Direction vers le soleil.
@@ -127,6 +178,8 @@ var _sun: DirectionalLight3D
 var _fill: DirectionalLight3D
 var _red_sun: MeshInstance3D
 var _black_hole: Node3D
+var _world: World
+var _world_sky: ShaderMaterial
 var warp := 0.0
 
 
@@ -192,8 +245,20 @@ func _make_lights() -> void:
 
 
 ## Change tout le décor pour le secteur demandé (0 à 3 ; au-delà on reboucle).
+## Décor d'un secteur de jeu : les quatre secteurs de l'espace, puis le monde d'Élysion
+## (jour et nuit en alternance) pour toute la suite.
+static func env_index(sec: int) -> int:
+	if sec < FIRST_WORLD:
+		return sec
+	return FIRST_WORLD + (sec - FIRST_WORLD) % (SECTORS.size() - FIRST_WORLD)
+
+
+func is_world() -> bool:
+	return SECTORS[sector].has("world")
+
+
 func apply_sector(index: int) -> void:
-	sector = index % SECTORS.size()
+	sector = env_index(index)
 	var s: Dictionary = SECTORS[sector]
 	sun_dir = (s["sun_dir"] as Vector3).normalized()
 	_sky_mat.set_shader_parameter("nebula_a", s["nebula"][0])
@@ -209,6 +274,7 @@ func apply_sector(index: int) -> void:
 	_fill.light_color = s["fill"]
 	_dust_mat.albedo_color = s["dust"]
 	_color_abyss()
+	_apply_world(s)
 
 	for p in planets:
 		p.queue_free()
@@ -320,6 +386,46 @@ func _make_red_giant() -> void:
 	hmat.set_shader_parameter("sun_dir", -sun_dir)
 	halo.material_override = hmat
 	_red_sun.add_child(halo)
+
+
+## Ciel de planète, brume et mer pour le monde d'Élysion ; ciel spatial sinon.
+func _apply_world(s: Dictionary) -> void:
+	var on := s.has("world")
+	_env.fog_enabled = on
+	if not on:
+		_env.sky.sky_material = _sky_mat
+		if _world != null:
+			_world.visible = false
+			_world.process_mode = Node.PROCESS_MODE_DISABLED
+		return
+	var w: Dictionary = s["world"]
+	if _world_sky == null:
+		_world_sky = ShaderMaterial.new()
+		_world_sky.shader = WORLD_SKY_SHADER
+	_world_sky.set_shader_parameter("zenith", w["zenith"])
+	_world_sky.set_shader_parameter("horizon", w["horizon"])
+	_world_sky.set_shader_parameter("sun_color", w["sun"])
+	_world_sky.set_shader_parameter("cloud_color", w["cloud"])
+	_world_sky.set_shader_parameter("moon_dir", w["moon_dir"])
+	_world_sky.set_shader_parameter("moon_color", w["moon"])
+	_world_sky.set_shader_parameter("ring_color", w["ring"])
+	_world_sky.set_shader_parameter("stars", w["stars"])
+	_world_sky.set_shader_parameter("aurora", w["aurora"])
+	_world_sky.set_shader_parameter("aurora_color", w["aurora_color"])
+	_env.sky.sky_material = _world_sky
+	_env.fog_light_color = w["fog"]
+	_env.fog_density = w["fog_density"]
+	_env.fog_sky_affect = 0.0
+	_env.fog_aerial_perspective = 0.3
+	if _world == null:
+		_world = World.new()
+		add_child(_world)
+	_world.visible = true
+	_world.process_mode = Node.PROCESS_MODE_INHERIT
+	_world.set_palette(w["sea_deep"], w["sea_shallow"], w["sea_glow"], w["glow"])
+	if not _abyss.is_empty():
+		for m in _abyss:
+			m.visible = false
 
 
 ## Trou noir du Noyau : horizon noir, disque d'accrétion incliné, et le halo du disque
@@ -438,7 +544,7 @@ func set_abyss(on: bool) -> void:
 			_abyss_mats.append(mat)
 		_color_abyss()
 	for m in _abyss:
-		m.visible = on
+		m.visible = on and not is_world()
 
 
 ## Fait défiler l'abîme ; pendant le saut hyperespace il file dix fois plus vite.
@@ -464,6 +570,8 @@ func _color_abyss() -> void:
 func set_warp(amount: float) -> void:
 	warp_amount = amount
 	warp = amount
+	if _world != null:
+		_world.warp = amount
 	_dust.speed_scale = 1.0 + amount * 5.0
 	(_dust.mesh as BoxMesh).size = Vector3(0.04 + amount * 0.04, 0.04 + amount * 0.04, 2.2 + amount * 30.0)
 

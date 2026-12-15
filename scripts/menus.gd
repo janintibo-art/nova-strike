@@ -107,6 +107,17 @@ func add_score(score: int, sector: int, wave: int) -> int:
 	return i
 
 
+## Retire le dernier score rangé (la partie continue après la victoire : il sera rangé à la fin).
+func undo_last_score() -> void:
+	if last_rank < 0 or last_rank >= scores.size():
+		return
+	scores.remove_at(last_rank)
+	last_rank = -1
+	var cfg := ConfigFile.new()
+	cfg.set_value("scores", "liste", scores)
+	cfg.save(SCORES_PATH)
+
+
 func apply_volumes() -> void:
 	_set_bus("Musique", -2.0, music_vol)
 	_set_bus("Effets", 0.0, sfx_vol)
@@ -195,8 +206,10 @@ func _rows() -> Array:
 			]
 		"pause":
 			return [_row("REPRENDRE"), _row("OPTIONS"), _row("QUITTER LA PARTIE")]
-		"over", "ending":
+		"over":
 			return [_row("REJOUER"), _row("MEILLEURS SCORES"), _row("MENU PRINCIPAL")]
+		"ending":
+			return [_row("CONTINUER : AU-DELÀ DU TROU NOIR"), _row("REJOUER"), _row("MEILLEURS SCORES"), _row("MENU PRINCIPAL")]
 		"scores":
 			var r := []
 			for i in scores.size():
@@ -227,6 +240,8 @@ func _desc() -> String:
 		"shop":
 			return game.shop_desc(sel)
 		"ending":
+			if sel == 0:
+				return "Garde ton vaisseau et ton score, passe à la boutique, puis plonge dans le trou noir : un tout autre monde t'attend."
 			return "Tu as vaincu l'Oméga et traversé les quatre secteurs. Le Noyau de la galaxie est libre !"
 		"title":
 			return "Déplacement : flèches ou ZQSD   Tir : Espace   Super tir : B   Tonneau : R   Vue : V   Pause : Échap"
@@ -296,7 +311,17 @@ func activate(dir: int) -> void:
 				0: game.resume()
 				1: open("options")
 				2: game.abandon()
-		"over", "ending":
+		"ending":
+			if dir != 0:
+				return
+			match sel:
+				0: game.continue_beyond()
+				1:
+					close()
+					game.start_from_menu()
+				2: open("scores")
+				3: game.show_title()
+		"over":
 			if dir != 0:
 				return
 			match sel:

@@ -82,6 +82,12 @@ sont sur la page **Releases → « dernier »** :
   À chaque changement de phase il se protège quelques secondes.
 - **Fin du jeu** : l'Oméga explose au ralenti, fanfare de victoire, bonus de 5 000 points par vie
   restante, générique face au trou noir, puis le score entre au classement.
+- **Au-delà du trou noir** : après la victoire, « Continuer » garde le vaisseau et le score,
+  ouvre la boutique, puis on plonge dans le trou noir. On ressort dans le **monde d'Élysion** :
+  le ciel d'une planète au coucher de soleil, une mer extraterrestre aux lueurs vivantes,
+  des pics de cristal, des colonnes de roche et des arches géantes sous lesquelles on passe,
+  une planète à anneaux dans le ciel. Le secteur suivant, c'est Élysion la nuit, avec des aurores.
+  Le jeu continue ensuite sans fin, de plus en plus dur, en alternant le jour et la nuit.
 - **Crédits et boutique** : les ennemis lâchent des cristaux dorés qui filent vers le vaisseau.
   Après chaque boss, la boutique propose arme +1, cadence de tir, options latérales,
   blindage, réparation, vie supplémentaire et super tir chargé
@@ -96,6 +102,8 @@ scripts/space_env.gd      décor : ciel, soleil, planètes, astéroïdes, poussi
 scripts/player.gd         vaisseau du joueur
 scripts/cockpit.gd        cockpit de la vue intérieure
 shaders/blackhole_disk    disque du trou noir (secteur Le Noyau)
+scripts/world.gd          monde d'Élysion : mer, arches, cristaux (après le trou noir)
+shaders/world_sky, ocean  ciel de planète et mer d'Élysion
 scripts/enemy.gd          ennemis et leurs motifs de vol
 shaders/                  ciel étoilé, planètes, atmosphères, anneaux, rayon
 assets/models/*.glb       modèles générés par tools/blender/make_models.py
@@ -132,6 +140,7 @@ godot --fixed-fps 30 -- --capture=captures --shots=4,8 --prefix=jeu --wave=1 --s
 # vue VR simulée : --vr-sim --vr-mode=0 (confort) ou 1 (extrême)
 # trou de ver : --wormhole-at=2   tonneau : --roll-at=5
 # vue cockpit : --inside   vue extérieure : --outside
+# monde d'Élysion : --wave=25 (jour) ou --wave=31 (nuit)   plongée dans le trou noir : --wave=20 --wormhole-at=1
 # boss final : --wave=24 --boss-hp=0.3 (phase 3)   fin du jeu : --wave=24 --victory-at=3
 ```
 
