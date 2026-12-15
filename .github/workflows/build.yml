@@ -78,7 +78,7 @@ jobs:
           mkdir -p build/windows
           ~/godot-bin/godot --headless --export-release "Windows" build/windows/NovaStrike.exe
           test -s build/windows/NovaStrike.exe
-          printf 'start "" "%%~dp0NovaStrike.exe" --xr-mode on\r\n' > build/windows/NovaStrike_VR.bat
+          printf 'start "" "%%~dp0NovaStrike.exe" --xr-mode off\r\n' > build/windows/NovaStrike_ecran.bat
           cd build/windows && zip -q -r ../NovaStrike_Windows.zip .
 
       - name: Exporter Android (.apk)
@@ -106,7 +106,7 @@ jobs:
           gh release delete dernier --yes --cleanup-tag || true
           gh release create dernier build/NovaStrike_Windows.zip build/android/NovaStrike.apk \
             --title "Nova Strike - dernière version (build ${{ github.run_number }})" \
-            --notes "Compilé automatiquement depuis le commit ${{ github.sha }}. PC : dézipper puis lancer NovaStrike.exe (ou NovaStrike_VR.bat avec un casque branché). Téléphone : installer NovaStrike.apk."
+            --notes "Compilé automatiquement depuis le commit ${{ github.sha }}. PC VR : dézipper puis lancer NovaStrike.exe (casque branché et SteamVR ou Oculus/Meta en route : le jeu démarre en VR, manettes du casque). Sans casque il passe sur l écran ; NovaStrike_ecran.bat force l écran. Téléphone : installer NovaStrike.apk."
 
   # Version VR autonome pour Meta Quest. Elle tourne après la compilation
   # principale et ne la bloque jamais : si elle échoue, le .exe et l'APK

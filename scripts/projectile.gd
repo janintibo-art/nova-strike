@@ -17,7 +17,7 @@ static func make_laser(color: Color, length: float = 1.8, thickness: float = 0.0
 	var p := Projectile.new()
 	var mi := MeshInstance3D.new()
 	mi.mesh = Res.capsule(thickness, length)
-	mi.material_override = Res.glow_mat(color, 3.0)
+	mi.material_override = Res.glow_mat(color, 2.2)
 	mi.rotation.x = PI / 2.0
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.add_child(mi)
@@ -28,12 +28,12 @@ static func make_orb(color: Color, size: float = 0.35) -> Projectile:
 	var p := Projectile.new()
 	var core := MeshInstance3D.new()
 	core.mesh = Res.sphere(size * 0.55)
-	core.material_override = Res.glow_mat(Color(1, 1, 1), 3.0)
+	core.material_override = Res.glow_mat(Color(1, 1, 1), 2.2)
 	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.add_child(core)
 	var halo := MeshInstance3D.new()
 	halo.mesh = Res.sphere(size)
-	halo.material_override = Res.glow_mat(color, 3.5)
+	halo.material_override = Res.glow_mat(color, 2.4)
 	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	halo.transparency = 0.35
 	p.add_child(halo)
@@ -41,7 +41,7 @@ static func make_orb(color: Color, size: float = 0.35) -> Projectile:
 	return p
 
 
-static func make_missile() -> Projectile:
+static func make_missile(small: bool = false) -> Projectile:
 	var p := Projectile.new()
 	var body := MeshInstance3D.new()
 	body.mesh = Res.capsule(0.12, 0.9)
@@ -55,11 +55,11 @@ static func make_missile() -> Projectile:
 	trail.gravity = Vector3.ZERO
 	trail.initial_velocity_min = 0.5
 	trail.initial_velocity_max = 1.5
-	trail.scale_amount_min = 0.3
-	trail.scale_amount_max = 0.5
+	trail.scale_amount_min = 0.15 if small else 0.3
+	trail.scale_amount_max = 0.25 if small else 0.5
 	var q := QuadMesh.new()
 	q.size = Vector2(1, 1)
-	q.material = Res.additive_mat(Color(3.0, 1.4, 0.4))
+	q.material = Res.additive_mat(Color(1.6, 0.75, 0.25))
 	trail.mesh = q
 	var grad := Gradient.new()
 	grad.set_color(0, Color(1, 1, 1, 1))

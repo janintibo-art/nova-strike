@@ -18,6 +18,17 @@ var _engine_lights: Array[OmniLight3D] = []
 ## Tonneau : rotation complète sur l'axe du vaisseau, avec un écart sur le côté.
 const ROLL_TIME := 0.65
 var roll_angle := 0.0
+## Vue cockpit (VR Extrême) : le vaisseau est caché, on est dedans.
+var cockpit := false
+
+
+func set_cockpit(on: bool) -> void:
+	if on == cockpit:
+		return
+	cockpit = on
+	_model.visible = not on
+	for l in _engine_lights:
+		l.visible = not on
 var _roll_t := 0.0
 var _roll_dir := 1.0
 var _roll_cool := 0.0
@@ -47,8 +58,8 @@ func _ready() -> void:
 		_model.add_child(flame)
 		var l := OmniLight3D.new()
 		l.light_color = Color(0.35, 0.65, 1.0)
-		l.light_energy = 2.0
-		l.omni_range = 4.0
+		l.light_energy = 1.0
+		l.omni_range = 3.0
 		l.position = Vector3(0.62 * side, 0, 2.2)
 		_model.add_child(l)
 		_engine_lights.append(l)
@@ -86,12 +97,12 @@ func _engine_flame() -> CPUParticles3D:
 	curve.add_point(Vector2(1, 0.1))
 	p.scale_amount_curve = curve
 	var grad := Gradient.new()
-	grad.set_color(0, Color(1, 1, 1, 1))
+	grad.set_color(0, Color(0.85, 0.92, 1, 0.85))
 	grad.set_color(1, Color(0.1, 0.3, 1.0, 0))
 	p.color_ramp = grad
 	var q := QuadMesh.new()
-	q.size = Vector2(0.7, 0.7)
-	q.material = Res.additive_mat(Color(0.3, 0.65, 1.5))
+	q.size = Vector2(0.55, 0.55)
+	q.material = Res.additive_mat(Color(0.18, 0.4, 0.95))
 	p.mesh = q
 	return p
 
@@ -136,11 +147,11 @@ func _process(delta: float) -> void:
 			roll_angle = 0.0
 	if invulnerable > 0.0:
 		invulnerable -= delta
-		_model.visible = fmod(invulnerable, 0.16) > 0.06 or invulnerable <= 0.0 or _roll_t > 0.0
+		_model.visible = (fmod(invulnerable, 0.16) > 0.06 or invulnerable <= 0.0 or _roll_t > 0.0) and not cockpit
 	if _shield_flash > 0.0:
 		_shield_flash -= delta
 	_shield_mat.albedo_color.a = clampf(_shield_flash * 2.0, 0.0, 0.8)
-	var flick := 1.6 + sin(Time.get_ticks_msec() * 0.05) * 0.4
+	var flick := 0.9 + sin(Time.get_ticks_msec() * 0.05) * 0.2
 	for l in _engine_lights:
 		l.light_energy = flick
 
@@ -151,4 +162,7 @@ func shield_hit() -> void:
 
 ## Points de départ des tirs, dans le repère du monde.
 func muzzle(offset_x: float) -> Vector3:
+	# En vue cockpit, les canons tirent sous le regard et plus loin devant (pas de tir dans les yeux).
+	if cockpit:
+		return global_position + Vector3(offset_x * 1.2, -0.9, -4.0)
 	return global_position + Vector3(offset_x, 0.0, -2.2)

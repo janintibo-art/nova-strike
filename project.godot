@@ -48,5 +48,6 @@ environment/defaults/default_clear_color=Color(0, 0, 0, 1)
 
 openxr/startup_alert=false
 openxr/enabled.quest=true
+openxr/enabled.windows=true
 shaders/enabled=true
 shaders/enabled.telephone=false

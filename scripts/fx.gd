@@ -19,7 +19,7 @@ static func explosion(parent: Node, pos: Vector3, size: float = 1.0, color: Colo
 
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.6, 0.25)
-	light.light_energy = 8.0 * size
+	light.light_energy = 5.0 * size
 	light.omni_range = 14.0 * size
 	root.add_child(light)
 	var tw := root.create_tween()

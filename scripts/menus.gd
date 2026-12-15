@@ -28,6 +28,8 @@ var shake := true
 # Réglages VR
 var vr_mode := 0
 var vr_hand := false
+## Vue intérieure (cockpit) ou extérieure (derrière le vaisseau).
+var view_inside := false
 
 # Meilleurs scores : [{score, sector, wave, date}], du meilleur au moins bon.
 var scores: Array = []
@@ -56,6 +58,7 @@ func _load() -> void:
 		shake = bool(cfg.get_value("options", "secousses", shake))
 		vr_mode = clampi(int(cfg.get_value("vr", "mode", vr_mode)), 0, VR_MODES.size() - 1)
 		vr_hand = bool(cfg.get_value("vr", "main", vr_hand))
+		view_inside = bool(cfg.get_value("vr", "interieur", view_inside))
 		difficulty = clampi(difficulty, 0, DIFFS.size() - 1)
 	var sc := ConfigFile.new()
 	if sc.load(SCORES_PATH) == OK:
@@ -75,6 +78,7 @@ func save_options() -> void:
 	cfg.set_value("options", "secousses", shake)
 	cfg.set_value("vr", "mode", vr_mode)
 	cfg.set_value("vr", "main", vr_hand)
+	cfg.set_value("vr", "interieur", view_inside)
 	cfg.save(OPTIONS_PATH)
 
 
@@ -183,6 +187,7 @@ func _rows() -> Array:
 				_row("VOLUME DES EFFETS", "", "< %d / 10 >" % sfx_vol),
 				_row("DIFFICULTÉ", "", "< %s >" % DIFFS[difficulty]),
 				_row("SECOUSSES DE L'ÉCRAN", "", "< %s >" % ("OUI" if shake else "NON")),
+				_row("VUE", "", "< %s >" % ("INTÉRIEURE" if view_inside else "EXTÉRIEURE")),
 				_row("MODE VR", "", "< %s >" % VR_MODES[vr_mode]),
 				_row("PILOTAGE VR", "", "< %s >" % ("MAIN" if vr_hand else "STICK")),
 				_row("RETOUR"),
@@ -214,13 +219,14 @@ func _desc() -> String:
 			return ["Musique du jeu (M coupe la musique en partie).", "Tirs, explosions et sons des menus.",
 				"Facile : ennemis plus lents et moins de dégâts. Difficile : l'inverse.",
 				"Tremblement de la caméra lors des explosions (en VR : seulement en mode Extrême).",
+				"Intérieure : dans le cockpit. Extérieure : derrière le vaisseau. En jeu : V, Select ou B (manette VR droite).",
 				"Confort : vue fixe, vignette quand ça bouge vite, rien ne tremble. Extrême : collé au vaisseau, roulis, secousses, pour les sensations.",
 				"Stick : le vaisseau se pilote au stick. Main : il suit ta main droite et tire là où tu pointes (gâchette).",
 				""][sel]
 		"shop":
 			return game.shop_desc(sel)
 		"title":
-			return "Déplacement : flèches ou ZQSD   Tir : Espace   Super tir : B   Tonneau : R   Pause : Échap"
+			return "Déplacement : flèches ou ZQSD   Tir : Espace   Super tir : B   Tonneau : R   Vue : V   Pause : Échap"
 	return ""
 
 
@@ -312,12 +318,15 @@ func _change_option(dir: int) -> void:
 		2: difficulty = wrapi(difficulty + step, 0, DIFFS.size())
 		3: shake = not shake
 		4:
+			game.toggle_view()
+			return
+		5:
 			vr_mode = wrapi(vr_mode + step, 0, VR_MODES.size())
 			game.apply_vr_mode()
-		5:
+		6:
 			vr_hand = not vr_hand
 			game.recenter()
-		6:
+		7:
 			if dir == 0:
 				back()
 			return

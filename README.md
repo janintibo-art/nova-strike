@@ -10,8 +10,10 @@ Jouable sur PC (clavier ou manette), sur téléphone Android (tactile) et en VR 
 Chaque envoi sur `main` lance la compilation sur GitHub. Les fichiers prêts
 sont sur la page **Releases → « dernier »** :
 
-- `NovaStrike_Windows.zip` : dézipper, puis lancer `NovaStrike.exe`
-  (ou `NovaStrike_VR.bat` avec un casque branché : SteamVR, Quest Link ou Air Link).
+- `NovaStrike_Windows.zip` : dézipper, puis lancer `NovaStrike.exe`. C'est la version **PC VR** :
+  avec un casque branché (SteamVR, Quest Link ou Air Link en route), le jeu démarre dans le casque
+  et se joue avec ses manettes. Sans casque, il passe tout seul sur l'écran ;
+  `NovaStrike_ecran.bat` force l'écran même si un casque est branché.
 - `NovaStrike.apk` : à installer sur un téléphone Android (autoriser les sources inconnues).
 - `NovaStrike_Quest.apk` : version VR autonome pour Meta Quest, à installer avec
   SideQuest ou `adb install` (mode développeur du casque activé).
@@ -23,6 +25,7 @@ sont sur la page **Releases → « dernier »** :
 | Déplacer | Flèches ou ZQSD | Stick gauche | Glisser le doigt | Stick |
 | Tirer | Espace | A / RB / gâchette droite | Automatique | Gâchette |
 | Super tir | B ou Maj | B / Y / gâchette gauche | Bouton SUPER | A/X ou poignée |
+| Vue intérieure / extérieure | V ou C | Select (Back) | | B manette droite |
 | Pause | Échap ou P | Start | | |
 | Musique oui/non | M | | | |
 
@@ -38,6 +41,10 @@ sont sur la page **Releases → « dernier »** :
   le tonneau fait tourner la vue à 360°, et les manettes vibrent.
 - **Trou de ver** : entre deux galaxies (sur écran et en Extrême), un tunnel de verre façon grand 8 :
   descentes, looping, tire-bouchon, grande chute. En Confort, on garde le saut en ligne droite.
+- **Vue cockpit** (Extrême) : on est assis dans le vaisseau, avec un cadre fin, un tableau de bord bas
+  et le nez du vaisseau sous le regard : la vue reste dégagée. Les tirs partent sous le nez.
+  La vue extérieure (derrière le vaisseau) reste au choix : V, Select, B sur la manette VR droite
+  ou la ligne VUE dans Options. Passer en intérieur depuis Confort bascule en Extrême.
 - **Tonneau** : R ou L au clavier, X ou LB à la manette, X sur la manette VR gauche. Esquive invincible.
 - **Pilotage** : au stick, ou à la main (le vaisseau suit la main droite et tire là où tu pointes).
 - Le HUD complet (score, jauges, menus) flotte devant toi. Bouton Menu : pause. Bouton B : retour.
@@ -80,6 +87,7 @@ scenes/main.tscn          scène de départ
 scripts/game.gd           boucle de jeu, vagues, tirs, collisions, VR, captures
 scripts/space_env.gd      décor : ciel, soleil, planètes, astéroïdes, poussière
 scripts/player.gd         vaisseau du joueur
+scripts/cockpit.gd        cockpit de la vue intérieure
 scripts/enemy.gd          ennemis et leurs motifs de vol
 shaders/                  ciel étoilé, planètes, atmosphères, anneaux, rayon
 assets/models/*.glb       modèles générés par tools/blender/make_models.py
@@ -115,6 +123,7 @@ godot --fixed-fps 30 -- --capture=captures --shots=4,8 --prefix=jeu --wave=1 --s
 # un menu : --menu=title (ou options, scores, over, pause)
 # vue VR simulée : --vr-sim --vr-mode=0 (confort) ou 1 (extrême)
 # trou de ver : --wormhole-at=2   tonneau : --roll-at=5
+# vue cockpit : --inside   vue extérieure : --outside
 ```
 
 `--wave=6` démarre directement au vaisseau amiral.

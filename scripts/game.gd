@@ -81,6 +81,8 @@ var _xr_panel: MeshInstance3D
 var _vignette: ShaderMaterial
 var _vignette_amt := 0.0
 var _vr_bank := 0.0
+var _cockpit: Cockpit
+var _eye_h := 1.2
 var _vr_pitch := 0.0
 var _origin_prev := Vector3.ZERO
 var _hand_rest := Vector3.ZERO
@@ -89,6 +91,7 @@ var _aim := Basis.IDENTITY
 var _sight: MeshInstance3D
 var _xr_menu_held := true
 var _xr_roll_held := false
+var _xr_view_held := true
 var _debris: Array[Node3D] = []
 var _debris_timer := 1.0
 var _capture_roll_at := -1.0
@@ -164,6 +167,7 @@ func _setup_input() -> void:
 		"start": [KEY_ENTER, KEY_SPACE],
 		"pause": [KEY_ESCAPE, KEY_P],
 		"roll": [KEY_R, KEY_L],
+		"view": [KEY_V, KEY_C],
 	}
 	var pads := {
 		"fire": [JOY_BUTTON_A, JOY_BUTTON_RIGHT_SHOULDER],
@@ -171,6 +175,7 @@ func _setup_input() -> void:
 		"start": [JOY_BUTTON_START, JOY_BUTTON_A],
 		"pause": [JOY_BUTTON_START],
 		"roll": [JOY_BUTTON_X, JOY_BUTTON_LEFT_SHOULDER],
+		"view": [JOY_BUTTON_BACK],
 	}
 	for action in keys:
 		if not InputMap.has_action(action):
@@ -224,6 +229,10 @@ func _parse_args() -> void:
 			_capture_worm_at = float(arg.substr(14))
 		elif arg.begins_with("--roll-at="):
 			_capture_roll_at = float(arg.substr(10))
+		elif arg == "--inside":
+			menus.view_inside = true
+		elif arg == "--outside":
+			menus.view_inside = false
 		elif arg.begins_with("--vr-mode="):
 			menus.vr_mode = int(arg.substr(10))
 		elif arg.begins_with("--menu="):
@@ -337,6 +346,9 @@ func _setup_vr(real: bool) -> void:
 ## Position de la tête selon le mode VR, appelée à chaque image.
 func _update_vr(delta: float) -> void:
 	var extreme := menus.vr_mode == 1 and state == "play"
+	# Hauteur des yeux au-dessus du sol VR, lissée (le cockpit reste fixe quand on bouge la tête).
+	_eye_h = lerpf(_eye_h, clampf(_xr_head.position.y, 0.4, 2.2), clampf(delta * 0.5, 0.0, 1.0))
+	_set_cockpit(extreme and menus.view_inside)
 	if extreme:
 		# Vue rapprochée : juste derrière et au-dessus du vaisseau, on penche avec lui,
 		# on fait les tonneaux avec lui, et on plonge vers l'abîme pendant le saut hyperespace.
@@ -347,7 +359,9 @@ func _update_vr(delta: float) -> void:
 		var dive := sin(clampf(w, 0.0, 1.0) * PI * 0.5)
 		var pitch := _vr_pitch - dive * 0.55
 		var roll := _vr_bank + player.roll_angle
-		var head := player.position + Vector3(0, 1.2 - dive * 14.0, 4.4 - dive * 6.0)
+		# Vue intérieure : assis dans le cockpit. Vue extérieure : juste derrière le vaisseau.
+		var seat := Vector3(0, 0.3, 0.1) if menus.view_inside else Vector3(0, 1.2, 4.4)
+		var head := player.position + seat + Vector3(0, -dive * 14.0, -dive * 6.0)
 		# Sensations : les explosions et le super tir secouent le siège.
 		if _shake > 0.0 and menus.shake:
 			var k := _shake * _shake
@@ -355,7 +369,7 @@ func _update_vr(delta: float) -> void:
 			roll += randf_range(-1, 1) * k * 0.02
 		# On tourne autour des yeux (et pas du sol) : le tonneau se fait sur place.
 		var basis := Basis.from_euler(Vector3(pitch, 0.0, roll))
-		var eye := Vector3(0, _xr_head.position.y, 0)
+		var eye := Vector3(0, _eye_h, 0)
 		_xr_origin.basis = basis
 		_xr_origin.position = head - basis * eye
 		_update_debris(delta, head)
@@ -728,12 +742,12 @@ func _player_fire() -> void:
 			_add_shot(player.muzzle(0), Vector3(sin(a), 0, -cos(a)) * 140.0, 1.0, Color(1.0, 0.5, 0.9))
 	if lv >= 4 and _volley % 3 == 0:
 		for x in [-1.2, 1.2]:
-			var m := Projectile.make_missile()
-			m.velocity = Vector3(x * 6.0, 3.0, -55.0)
+			var m := Projectile.make_missile(player.cockpit)
+			m.velocity = Vector3(x * 6.0, 0.4 if player.cockpit else 3.0, -55.0)
 			m.damage = 3.0
 			m.homing_target = _nearest_enemy()
 			m.life = 4.0
-			m.position = player.muzzle(x) + Vector3(0, 0, 1.5)
+			m.position = player.muzzle(x) + (Vector3(0, -0.2, -2.0) if player.cockpit else Vector3(0, 0, 1.5))
 			m.prev_position = m.position
 			actors.add_child(m)
 			shots.append(m)
@@ -741,8 +755,9 @@ func _player_fire() -> void:
 	if lv >= 5:
 		for a in [-0.3, 0.3]:
 			_add_shot(player.muzzle(0), Vector3(sin(a), 0.05, -cos(a)) * 130.0, 1.0, Color(1.0, 0.8, 0.3))
+	var opt_off := Vector3(0, -0.3, -4.0) if player.cockpit else Vector3(0, 0, -0.8)
 	for o in options:
-		_add_shot(o.position + Vector3(0, 0, -0.8), Vector3(0, 0, -150), 0.8, Color(1.0, 0.75, 0.3))
+		_add_shot(o.position + opt_off, Vector3(0, 0, -150), 0.8, Color(1.0, 0.75, 0.3))
 	var muzzle := player.muzzle(0)
 	audio.play_at("laser", muzzle, -10.0, 1.0 + lv * 0.02)
 	if lv >= 2 and _volley % 2 == 0:
@@ -759,6 +774,9 @@ func _add_shot(pos: Vector3, vel: Vector3, dmg: float, col: Color) -> void:
 	p.life = 1.8
 	p.position = pos
 	p.prev_position = pos
+	if player.cockpit:
+		# Vus de l'intérieur, les tirs partent sous le nez : plus fins pour ne pas éblouir.
+		p.scale = Vector3(0.55, 0.55, 1.0)
 	actors.add_child(p)
 	p.look_at(pos + vel, Vector3.UP)
 	shots.append(p)
@@ -1143,6 +1161,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_try_super()
 	elif event.is_action_pressed("roll"):
 		_try_roll()
+	elif event.is_action_pressed("view"):
+		toggle_view()
 
 
 func start_from_menu() -> void:
@@ -1215,6 +1235,11 @@ func _process(delta: float) -> void:
 		if r and not _xr_roll_held:
 			_try_roll()
 		_xr_roll_held = r
+		# Bouton B de la manette droite : vue intérieure / extérieure.
+		var v := _xr_right != null and _xr_right.get_is_active() and _xr_right.is_button_pressed("by_button")
+		if v and not _xr_view_held:
+			toggle_view()
+		_xr_view_held = v
 
 	if capture_dir != "":
 		_autopilot(delta)
@@ -1250,6 +1275,18 @@ func _update_camera(delta: float) -> void:
 	if camera == null:
 		return
 	var p := player.position
+	var inside := menus.view_inside and state == "play"
+	_set_cockpit(inside)
+	if inside:
+		# Vue cockpit sur écran : on est dans le vaisseau, on penche avec lui.
+		var bank := clampf(-player.velocity.x * 0.03, -0.45, 0.45) + player.roll_angle
+		camera.fov = 80.0
+		camera.global_transform = Transform3D(Basis.from_euler(Vector3(clampf(player.velocity.y * 0.012, -0.2, 0.2), 0, bank)), p + Vector3(0, 0.3, 0.1))
+		if _shake > 0.0 and menus.shake:
+			var k := _shake * _shake
+			camera.position += Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * k * 0.15
+		return
+	camera.fov = 68.0
 	var target_pos := Vector3(p.x * 0.45, p.y * 0.45 + 5.5, 12.0)
 	camera.position = camera.position.lerp(target_pos, clampf(delta * 5.0, 0.0, 1.0))
 	var look := Vector3(p.x * 0.6, p.y * 0.5 - 0.5, -28.0)
@@ -1485,7 +1522,8 @@ func _update_options(delta: float) -> void:
 	var t := Time.get_ticks_msec() * 0.001
 	for o in options:
 		var side: float = o.get_meta("side")
-		var goal := player.position + Vector3(3.0 * side, -0.3 + sin(t * 2.0 + side) * 0.35, 0.6)
+		var low := -0.9 if player.cockpit else -0.3
+		var goal := player.position + Vector3(3.0 * side, low + sin(t * 2.0 + side) * 0.35, 0.6)
 		o.position = o.position.lerp(goal, clampf(delta * 8.0, 0.0, 1.0))
 		o.visible = player.visible
 		var ring := o.get_node("Anneau") as Node3D
@@ -1616,8 +1654,10 @@ func _update_wormhole(delta: float) -> void:
 	player.global_transform = Transform3D(t.basis, t.origin + t.basis * bob)
 	_update_options(delta)
 	if xr_active:
-		var eye := Vector3(0, _xr_head.position.y, 0)
-		var head := t * Vector3(0, 1.3, 4.6)
+		var eye := Vector3(0, _eye_h, 0)
+		var inside := menus.vr_mode == 1 and menus.view_inside
+		var head := t * (Vector3(0, 0.3, 0.1) if inside else Vector3(0, 1.3, 4.6))
+		_set_cockpit(inside)
 		_xr_origin.basis = t.basis
 		_xr_origin.position = head - t.basis * eye
 		_vignette.set_shader_parameter("intensity", 0.0)
@@ -1626,9 +1666,13 @@ func _update_wormhole(delta: float) -> void:
 			_worm_rumble = 0.25
 			rumble(clampf(_worm.speed / 400.0, 0.1, 0.8), 0.3)
 	elif camera != null:
-		var cam_pos := t * Vector3(0, 2.6, 9.0)
-		camera.global_position = camera.global_position.lerp(cam_pos, clampf(delta * 8.0, 0.0, 1.0))
-		camera.look_at(_worm.ahead(45.0), t.basis.y)
+		if menus.view_inside:
+			_set_cockpit(true)
+			camera.global_transform = Transform3D(t.basis, t * Vector3(0, 0.3, 0.1))
+		else:
+			var cam_pos := t * Vector3(0, 2.6, 9.0)
+			camera.global_position = camera.global_position.lerp(cam_pos, clampf(delta * 8.0, 0.0, 1.0))
+			camera.look_at(_worm.ahead(45.0), t.basis.y)
 	_beam_sound.volume_db = -8.0 + _worm.speed * 0.01
 	if _worm.done:
 		_end_wormhole()
@@ -1697,3 +1741,34 @@ func _crash() -> void:
 	_damage_player(35.0)
 	if state == "play" and player.invulnerable <= 0.0:
 		player.invulnerable = 1.0
+
+
+## Montre le cockpit autour des yeux et cache le vaisseau (mode Extrême en jeu).
+func _set_cockpit(on: bool) -> void:
+	if on and _cockpit == null:
+		_cockpit = Cockpit.new()
+		if _xr_origin != null:
+			_xr_origin.add_child(_cockpit)
+		else:
+			camera.add_child(_cockpit)
+	if _cockpit != null:
+		_cockpit.visible = on
+		if _xr_origin != null:
+			_cockpit.position = Vector3(0, _eye_h, 0)
+	player.set_cockpit(on)
+
+
+## Bascule vue intérieure (cockpit) / extérieure, en pleine partie.
+func toggle_view() -> void:
+	menus.view_inside = not menus.view_inside
+	var extra := ""
+	if xr_active and menus.view_inside and menus.vr_mode == 0:
+		# La vue cockpit bouge avec le vaisseau : on passe en mode Extrême.
+		menus.vr_mode = 1
+		apply_vr_mode()
+		extra = "Mode VR : EXTRÊME"
+	menus.save_options()
+	hud.message("", ("VUE INTÉRIEURE" if menus.view_inside else "VUE EXTÉRIEURE") + ("\n" + extra if extra != "" else ""), 1.4)
+	audio.play_ui("menu", -6.0, 0.8)
+	if menus.current == "options":
+		menus.refresh()

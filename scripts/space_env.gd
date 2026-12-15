@@ -128,20 +128,21 @@ func _make_environment() -> void:
 	_env.ambient_light_energy = 0.55
 	_env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	_env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	_env.tonemap_exposure = 1.05
-	_env.tonemap_white = 6.0
+	_env.tonemap_exposure = 1.0
+	_env.tonemap_white = 8.0
 	_env.glow_enabled = true
-	_env.glow_intensity = 0.45
-	_env.glow_strength = 0.9
+	# Halo lumineux discret : les lumières brillent sans tout baver autour.
+	_env.glow_intensity = 0.3
+	_env.glow_strength = 0.8
 	_env.glow_bloom = 0.0
-	_env.glow_hdr_threshold = 1.2
+	_env.glow_hdr_threshold = 1.6
 	_env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	_env.set_glow_level(0, 0.0)
-	_env.set_glow_level(1, 0.4)
-	_env.set_glow_level(2, 0.6)
-	_env.set_glow_level(3, 0.5)
-	_env.set_glow_level(4, 0.3)
-	_env.set_glow_level(5, 0.15)
+	_env.set_glow_level(1, 0.3)
+	_env.set_glow_level(2, 0.45)
+	_env.set_glow_level(3, 0.3)
+	_env.set_glow_level(4, 0.15)
+	_env.set_glow_level(5, 0.05)
 	_env.adjustment_enabled = true
 	_env.adjustment_saturation = 1.15
 	_env.adjustment_contrast = 1.05
