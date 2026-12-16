@@ -4,3 +4,5 @@ build/
 android/build/
 export_credentials.cfg
 __pycache__/
+*.jks
+*.keystore
