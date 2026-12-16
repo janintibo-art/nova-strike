@@ -126,6 +126,9 @@ var _race_roll_held := false
 var _race_rumble := 0.0
 var _capture_race := -1
 var _capture_race_skip := 0.0
+var _race_item_request := false
+var _race_item_held := true
+var _capture_item_t := 0.0
 
 # Mode capture (captures d'écran automatiques pour les mises à jour)
 var capture_dir := ""
@@ -327,6 +330,7 @@ func _setup_vr(real: bool) -> void:
 	if real:
 		get_viewport().use_xr = true
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		_watch_xr_session()
 	_xr_origin = XROrigin3D.new()
 	add_child(_xr_origin)
 	if real:
@@ -687,6 +691,9 @@ func arsenal_pick(index: int) -> void:
 
 
 func _try_special() -> void:
+	if state == "race" and not get_tree().paused:
+		_race_item_request = true
+		return
 	if state != "play" or get_tree().paused:
 		return
 	if not specials.trigger() and specials.current != "" and specials.active <= 0.0:
@@ -787,6 +794,32 @@ func _roll_credits() -> void:
 		if capture_dir == "":
 			menus.add_score(score, shown_sector, wave)
 		menus.open("ending"))
+
+
+## Casque retiré, menu Meta ouvert, Link qui décroche : le jeu se met en pause
+## au lieu de continuer sans joueur (et le test de fluidité note l'événement).
+func _watch_xr_session() -> void:
+	var xr := XRServer.find_interface("OpenXR")
+	if xr == null:
+		return
+	var watch := {
+		"session_visible": "casque : image visible mais plus active (casque retiré ou menu Meta)",
+		"session_focussed": "casque : de nouveau actif",
+		"session_stopping": "casque : session VR arrêtée (Link coupé ?)",
+		"session_loss_pending": "casque : connexion perdue",
+		"instance_exiting": "casque : OpenXR ferme le jeu",
+	}
+	for sig in watch:
+		if xr.has_signal(sig):
+			xr.connect(sig, _on_xr_event.bind(sig, watch[sig]))
+
+
+func _on_xr_event(sig: String, text: String) -> void:
+	var perf := get_node_or_null("/root/PerfTest")
+	if perf != null and perf.has_method("note"):
+		perf.note(text)
+	if sig != "session_focussed" and not get_tree().paused:
+		pause()
 
 
 ## Pause (Échap / bouton Start) : le jeu se fige et le menu pause s'ouvre.
@@ -1527,6 +1560,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_race_roll()
 		elif event.is_action_pressed("view"):
 			toggle_view()
+		elif event.is_action_pressed("special"):
+			_race_item_request = true
 		elif event is InputEventScreenTouch:
 			_touch_active = event.pressed
 			_touch_target = event.position
@@ -2275,7 +2310,7 @@ func start_race(index: int) -> void:
 	options.clear()
 	hud.boss_bar.visible = false
 	hud.show_stats(false)
-	hud.show_race(true)
+	hud.show_race(true, Race.CIRCUITS[index].get("combat", false))
 	var info: Dictionary = Race.CIRCUITS[index]
 	env.apply_sector(info["env"])
 	env.set_warp(0.0)
@@ -2370,13 +2405,30 @@ func _update_race(delta: float) -> void:
 			if v and not _xr_view_held:
 				toggle_view()
 			_xr_view_held = v
+			# Bouton Y de la manette gauche : utiliser l'objet (courses de combat).
+			var it := _xr_left != null and _xr_left.get_is_active() and _xr_left.is_button_pressed("by_button")
+			if it and not _race_item_held:
+				_race_item_request = true
+			_race_item_held = it
+	if capture_dir != "" and race.item != "":
+		_capture_item_t += delta
+		if _capture_item_t > 0.6:
+			_capture_item_t = 0.0
+			_race_item_request = true
 	if capture_dir != "" or race.phase == "finished":
 		# Autopilote : captures et tour d'honneur après l'arrivée.
 		var goal := race.autopilot_target()
 		input = ((goal - race.offset) / 4.0).limit_length(1.0)
 		want_turbo = race.turbo > 25.0 and race.phase == "race"
-	var ev := race.update(delta, input, want_turbo, brake, player.invulnerable > 0.0)
+	var use_item := _race_item_request
+	_race_item_request = false
+	var ev := race.update(delta, input, want_turbo, brake, player.invulnerable > 0.0, use_item)
 	_race_events(ev)
+	if race.shield_t > 0.0:
+		player._shield_flash = maxf(player._shield_flash, 0.2)
+	if race.combat != null:
+		var info: Dictionary = RaceCombat.ITEMS.get(race.item, {})
+		hud.update_race_item(info.get("name", ""), info.get("color", Color.WHITE), race.shield_t)
 	# Le vaisseau suit la piste, penché selon le déplacement.
 	var t := race.frame(race.dist)
 	player.velocity = race.off_vel
@@ -2490,6 +2542,27 @@ func _race_events(ev: Dictionary) -> void:
 		rumble(0.5, 0.3)
 	if ev.has("ring"):
 		audio.play_ui("coin", -4.0, 1.2)
+	if ev.has("item"):
+		audio.play_ui("powerup_weapon", -4.0, 1.1)
+		rumble(0.3, 0.15)
+	if ev.has("player_hit"):
+		var who: String = ev["player_hit"]
+		Fx.explosion(actors, player.global_position, 1.0, Color(3.5, 1.2, 0.5))
+		audio.play_at("player_death", player.global_position, -4.0, 1.3)
+		player.barrel_roll(1.0 if randf() < 0.5 else -1.0)
+		player.invulnerable = 1.2
+		_shake = maxf(_shake, 1.0)
+		hud.flash(0.6, Color(1.0, 0.2, 0.1))
+		rumble(1.0, 0.6)
+		hud.message("", ("TOUCHÉ PAR " + who + " !") if who != "" else "TOUCHÉ !", 1.4)
+	if ev.has("blocked"):
+		player.shield_hit()
+		audio.play_at("powerup_shield", player.global_position, -2.0, 1.4)
+	if ev.has("touched"):
+		hud.message("", " ".join(ev["touched"]) + " touché !", 1.2)
+		audio.play_ui("coin", -2.0, 0.8)
+	if ev.has("onde"):
+		hud.message("", "ONDE DE CHOC de " + ev["onde"] + " !", 1.4)
 	if ev.has("lap"):
 		var l: int = ev["lap"]
 		hud.message("TOUR %d / %d" % [l, Race.LAPS] if l < Race.LAPS else "DERNIER TOUR !", "Tour en " + Race.fmt_time(race.lap_times[-1]), 2.0)

@@ -28,6 +28,7 @@ var _frames := 0
 var _worst_ms := 0.0
 var _worst_where := ""
 var _last_info := ["", "", "", ""]
+var _events: PackedStringArray = []
 
 
 func _ready() -> void:
@@ -211,6 +212,15 @@ func _exit_tree() -> void:
 		_write_summary()
 
 
+## Note un événement (casque retiré, Link coupé...) avec l'heure du test, pour le résumé.
+func note(msg: String) -> void:
+	if not active:
+		return
+	_events.append("%d s : %s" % [int(_elapsed), msg])
+	print("[perf] ", msg)
+	_write_summary()
+
+
 func _write_summary() -> void:
 	if _deltas.size() < 30:
 		return
@@ -245,6 +255,11 @@ func _write_summary() -> void:
 	t.append("Pire image : %.0f ms (%s)" % [_worst_ms, _worst_where])
 	t.append("")
 	t.append("VERDICT : %s" % verdict)
+	if not _events.is_empty():
+		t.append("")
+		t.append("Événements du casque :")
+		for e in _events:
+			t.append("  " + e)
 	var f := FileAccess.open("%s/%s_%s_resume.txt" % [log_dir, label_name, _stamp], FileAccess.WRITE)
 	if f:
 		f.store_string("\r\n".join(PackedStringArray(t)) + "\r\n")
