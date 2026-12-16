@@ -7,6 +7,8 @@ extends Node
 const OPTIONS_PATH := "user://options.cfg"
 const SCORES_PATH := "user://scores.cfg"
 const OLD_RECORD_PATH := "user://record.cfg"
+## Records du mode course : meilleur temps, meilleure place et meilleur tour par circuit.
+const RACE_PATH := "user://course.cfg"
 const DIFFS := ["FACILE", "NORMAL", "DIFFICILE"]
 ## Multiplicateurs par difficulté : force des ennemis, dégâts reçus.
 const DIFF_ENEMY := [0.75, 1.0, 1.3]
@@ -37,6 +39,9 @@ var view_inside := false
 # Meilleurs scores : [{score, sector, wave, date}], du meilleur au moins bon.
 var scores: Array = []
 var last_rank := -1
+## Mode course : {id du circuit: {time, place, lap}}.
+var race_records := {}
+var race_new_record := false
 
 var _options_back := "title"
 var _opened_frame := -1
@@ -64,6 +69,9 @@ func _load() -> void:
 		vr_hand = bool(cfg.get_value("vr", "main", vr_hand))
 		view_inside = bool(cfg.get_value("vr", "interieur", view_inside))
 		difficulty = clampi(difficulty, 0, DIFFS.size() - 1)
+	var rc := ConfigFile.new()
+	if rc.load(RACE_PATH) == OK:
+		race_records = rc.get_value("course", "records", {})
 	var sc := ConfigFile.new()
 	if sc.load(SCORES_PATH) == OK:
 		scores = sc.get_value("scores", "liste", [])
@@ -110,6 +118,31 @@ func add_score(score: int, sector: int, wave: int) -> int:
 	cfg.save(SCORES_PATH)
 	last_rank = i
 	return i
+
+
+## Range le résultat d'une course ; rend vrai si c'est un nouveau record de temps.
+func add_race_result(id: String, time: float, place: int, lap: float) -> bool:
+	var r: Dictionary = race_records.get(id, {})
+	var new_time := not r.has("time") or time < float(r["time"])
+	if new_time:
+		r["time"] = time
+	if not r.has("place") or place < int(r["place"]):
+		r["place"] = place
+	if lap > 0.0 and (not r.has("lap") or lap < float(r["lap"])):
+		r["lap"] = lap
+	race_records[id] = r
+	var cfg := ConfigFile.new()
+	cfg.set_value("course", "records", race_records)
+	cfg.save(RACE_PATH)
+	return new_time
+
+
+static func medal(place: int) -> String:
+	match place:
+		1: return "OR"
+		2: return "ARGENT"
+		3: return "BRONZE"
+	return ""
 
 
 ## Retire le dernier score rangé (la partie continue après la victoire : il sera rangé à la fin).
@@ -173,6 +206,8 @@ func _title() -> String:
 		"over": return "GAME OVER"
 		"ending": return "VICTOIRE !"
 		"arsenal": return "ARSENAL"
+		"course": return "COURSE  -  CHOIX DU CIRCUIT"
+		"course_fin": return "ARRIVÉE  -  " + Race.CIRCUITS[game.race_index]["name"]
 		"shop": return "BOUTIQUE  -  SECTEUR %d TERMINÉ" % game.shown_sector
 	return ""
 
@@ -188,6 +223,15 @@ func _header() -> String:
 			return "SCORE %d" % game.score
 		"shop": return "CRÉDITS : %d" % game.credits
 		"arsenal": return "Choisis ton arme spéciale pour le secteur %d" % (game._sector_of(game.wave + 1) + 1)
+		"course": return "%d tours contre 5 pilotes  -  Turbo : gâchette / Espace / A" % Race.LAPS
+		"course_fin":
+			if game.race == null:
+				return ""
+			var r: Race = game.race
+			var h := "%s   TEMPS %s   MEILLEUR TOUR %s" % [game._place_text(r.place), Race.fmt_time(r.finish_time), Race.fmt_time(r.best_lap)]
+			if race_new_record:
+				h += "   NOUVEAU RECORD !"
+			return h
 	return ""
 
 
@@ -198,7 +242,7 @@ func _row(text: String, mid: String = "", right: String = "", ok: bool = true) -
 func _rows() -> Array:
 	match current:
 		"title":
-			var r := [_row("JOUER"), _row("OPTIONS"), _row("MEILLEURS SCORES")]
+			var r := [_row("JOUER"), _row("COURSE"), _row("OPTIONS"), _row("MEILLEURS SCORES")]
 			if not OS.has_feature("mobile"):
 				r.append(_row("QUITTER"))
 			return r
@@ -215,7 +259,24 @@ func _rows() -> Array:
 				_row("RETOUR"),
 			]
 		"pause":
+			if game.state == "race":
+				return [_row("REPRENDRE"), _row("RECOMMENCER LA COURSE"), _row("OPTIONS"), _row("QUITTER LA COURSE")]
 			return [_row("REPRENDRE"), _row("OPTIONS"), _row("QUITTER LA PARTIE")]
+		"course":
+			var r := []
+			for c in Race.CIRCUITS:
+				var rec: Dictionary = race_records.get(c["id"], {})
+				var right := "--:--.--"
+				if rec.has("time"):
+					right = Race.fmt_time(float(rec["time"]))
+					var m := medal(int(rec.get("place", 9)))
+					if m != "":
+						right = m + "  " + right
+				r.append(_row(c["name"], "NIVEAU %d/5" % c["stars"], right))
+			r.append(_row("RETOUR"))
+			return r
+		"course_fin":
+			return [_row("REJOUER"), _row("CIRCUIT SUIVANT"), _row("CHOIX DU CIRCUIT"), _row("MENU PRINCIPAL")]
 		"over":
 			return [_row("REJOUER"), _row("MEILLEURS SCORES"), _row("MENU PRINCIPAL")]
 		"ending":
@@ -257,11 +318,31 @@ func _desc() -> String:
 		"arsenal":
 			var keys := "Gâchette : choisir. En jeu : bouton Y de la manette gauche." if game.xr_active else "En jeu : E au clavier, Y à la manette, bouton SPÉCIAL au doigt."
 			return Specials.LIST[sel]["desc"] + "  " + keys
+		"course":
+			if sel >= Race.CIRCUITS.size():
+				return "Retour au menu principal."
+			var c: Dictionary = Race.CIRCUITS[sel]
+			var rec: Dictionary = race_records.get(c["id"], {})
+			var extra := ""
+			if rec.has("lap"):
+				extra = "  Meilleur tour : " + Race.fmt_time(float(rec["lap"])) + "."
+			return c["desc"] + extra
+		"course_fin":
+			if game.race == null:
+				return ""
+			var lines := []
+			var i := 1
+			for e in game.race.standings():
+				lines.append("%d. %s %s" % [i, ("> TOI <" if e["me"] else e["name"]), Race.fmt_time(e["time"])])
+				i += 1
+			return "     ".join(lines)
 		"ending":
 			if sel == 0:
 				return "Garde ton vaisseau et ton score, passe à la boutique, puis plonge dans le trou noir : un tout autre monde t'attend."
 			return "Tu as vaincu l'Oméga et traversé les quatre secteurs. Le Noyau de la galaxie est libre !"
 		"title":
+			if sel == 1:
+				return "Mode COURSE : 6 circuits de folie, 3 tours contre 5 pilotes. Loopings, vrilles, accélérateurs et anneaux turbo !"
 			return "Déplacement : flèches ou ZQSD   Tir : Espace   Super tir : B   Spécial : E   Tonneau : R   Vue : V   Pause : Échap"
 	return ""
 
@@ -315,20 +396,44 @@ func activate(dir: int) -> void:
 				0:
 					close()
 					game.start_from_menu()
-				1: open("options")
-				2:
+				1: game.open_race_select()
+				2: open("options")
+				3:
 					last_rank = -1
 					open("scores")
-				3: get_tree().quit()
+				4: get_tree().quit()
 		"options":
 			_change_option(dir)
 		"pause":
 			if dir != 0:
 				return
+			if game.state == "race":
+				match sel:
+					0: game.resume()
+					1: game.restart_race()
+					2: open("options")
+					3: game.abandon()
+				return
 			match sel:
 				0: game.resume()
 				1: open("options")
 				2: game.abandon()
+		"course":
+			if dir != 0:
+				return
+			if sel >= Race.CIRCUITS.size():
+				back()
+			else:
+				audio.play_ui("start", -4.0)
+				game.start_race(sel)
+		"course_fin":
+			if dir != 0:
+				return
+			match sel:
+				0: game.start_race(game.race_index)
+				1: game.start_race((game.race_index + 1) % Race.CIRCUITS.size())
+				2: game.open_race_select()
+				3: game.show_title()
 		"ending":
 			if dir != 0:
 				return
@@ -409,6 +514,12 @@ func back() -> void:
 		"title":
 			if not OS.has_feature("mobile") and not game.xr_active:
 				get_tree().quit()
+		"course":
+			open("title")
+			sel = 1
+			refresh()
+		"course_fin":
+			game.open_race_select()
 
 
 # ------------------------------------------------------------------ entrées

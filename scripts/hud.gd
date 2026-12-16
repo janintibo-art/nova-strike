@@ -37,6 +37,16 @@ var _menu_list: VBoxContainer
 var _menu_rows: Array[Button] = []
 var _row_style: StyleBoxFlat
 var _row_sel_style: StyleBoxFlat
+# Mode course : position, tour, chrono, vitesse et jauge de turbo.
+var _race: Control
+var _race_pos: Label
+var _race_pos_of: Label
+var _race_lap: Label
+var _race_time: Label
+var _race_best: Label
+var _race_speed: Label
+var _race_turbo_label: Label
+var _race_turbo: ProgressBar
 
 
 func _ready() -> void:
@@ -101,6 +111,61 @@ func _ready() -> void:
 	special_button.button_down.connect(func(): special_pressed.emit())
 	root.add_child(special_button)
 	_make_menu(root)
+	_make_race(root)
+
+
+func _make_race(root: Control) -> void:
+	_race = Control.new()
+	_race.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_race.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_race.visible = false
+	root.add_child(_race)
+	root.move_child(_race, 1)
+	_race_pos = _label(_race, 120, Color(1, 0.95, 0.8))
+	_race_pos.position = Vector2(40, 6)
+	_race_pos_of = _label(_race, 44, Color(0.75, 0.85, 1.0))
+	_race_pos_of.position = Vector2(40, 150)
+	_race_lap = _label(_race, 46, Color(1, 1, 1))
+	_place(_race_lap, Vector4(1, 0, 1, 0), Vector4(-700, 24, -40, 84))
+	_race_lap.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_race_time = _label(_race, 40, GOLD)
+	_place(_race_time, Vector4(1, 0, 1, 0), Vector4(-700, 84, -40, 134))
+	_race_time.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_race_best = _label(_race, 26, Color(0.7, 0.85, 1.0))
+	_place(_race_best, Vector4(1, 0, 1, 0), Vector4(-700, 136, -40, 170))
+	_race_best.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var bottom := VBoxContainer.new()
+	_place(bottom, Vector4(0, 1, 0, 1), Vector4(40, -170, 560, -30))
+	bottom.add_theme_constant_override("separation", 6)
+	_race.add_child(bottom)
+	_race_speed = _label(bottom, 54, Color(1, 1, 1))
+	_race_turbo_label = _small(bottom, "TURBO")
+	_race_turbo = _bar(bottom, Color(0.3, 0.9, 1.0))
+
+
+func show_race(on: bool) -> void:
+	_race.visible = on
+	var touch := DisplayServer.is_touchscreen_available() and OS.has_feature("mobile")
+	super_button.visible = touch and not on
+	special_button.visible = touch and not on
+
+
+func update_race(pos: int, total: int, lap: int, laps: int, time: float, best: float, kmh: int, turbo: float, turbo_on: bool, countdown: bool) -> void:
+	_race_pos.text = ("%de" % pos) if pos > 1 else "1er"
+	_race_pos.modulate = GOLD if pos == 1 else Color(1, 1, 1)
+	_race_pos_of.text = "sur %d" % total
+	_race_lap.text = "TOUR %d / %d" % [lap, laps]
+	_race_time.text = Race.fmt_time(time) if not countdown else "0:00.00"
+	_race_best.text = ("MEILLEUR TOUR " + Race.fmt_time(best)) if best > 0.0 else ""
+	_race_speed.text = "%d KM/H" % kmh
+	_race_turbo.value = turbo
+	if turbo_on:
+		_race_turbo_label.text = "TURBO !"
+		_race_turbo_label.modulate = CYAN if (Time.get_ticks_msec() / 120) % 2 == 0 else Color(1, 1, 1)
+	else:
+		var touch := DisplayServer.is_touchscreen_available() and OS.has_feature("mobile")
+		_race_turbo_label.text = "TURBO  " + ("(automatique au doigt)" if touch else "[Espace / gâchette]")
+		_race_turbo_label.modulate = Color(1, 1, 1)
 
 
 # ------------------------------------------------------------------ menus

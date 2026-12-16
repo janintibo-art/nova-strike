@@ -64,7 +64,7 @@ sont sur la page **Releases → « dernier »** :
 
 ## Menus
 
-- **Menu principal** : jouer, options, meilleurs scores, quitter.
+- **Menu principal** : jouer, course, options, meilleurs scores, quitter.
 - **Options** (gardées entre deux parties) : volume de la musique, volume des effets,
   difficulté (facile / normal / difficile), secousses de l'écran.
 - **Graphismes** (dans Options) : BAS (petites machines), NORMAL, HAUT (occlusion ambiante,
@@ -118,6 +118,37 @@ sont sur la page **Releases → « dernier »** :
   blindage, réparation, vie supplémentaire et super tir chargé
   (haut/bas pour choisir, Espace ou A pour acheter, Échap pour continuer, ou toucher l'article).
 
+## Mode course
+
+Dans le menu principal, **COURSE** ouvre le choix du circuit. Chaque course se joue en **3 tours
+contre 5 pilotes** (VEGA, ORKA, ZÉPHYR, KAÏ, NOVA-7). Le vaisseau avance tout seul sur la piste :
+on se décale (gauche, droite, haut, bas) pour éviter les obstacles, passer sur les **accélérateurs**
+(chevrons au sol) et dans les **anneaux dorés** qui remplissent la jauge de **turbo**.
+
+- **Turbo** : Espace, A, gâchettes, gâchette ou poignée VR (au doigt : automatique).
+- **Freiner** : G / Page bas, stick droit vers l'arrière.
+- **Tonneau** (R / X) : on passe à travers un obstacle, avec un temps de recharge.
+- **Vue** (V) : derrière le vaisseau ou dans le cockpit. Pause : Échap / Start / bouton menu VR.
+- Un choc ralentit fort ; frotter le bord ralentit un peu. On va plus vite en descente.
+- Les circuits sont toujours les mêmes : on peut les apprendre. Records (temps, meilleur tour,
+  médaille OR / ARGENT / BRONZE selon la place) gardés dans `user://course.cfg`.
+- La difficulté des Options règle la vitesse des rivaux.
+
+Les 6 circuits :
+
+1. **Anneau d'Orion** (niveau 1) : grandes courbes relevées, une bosse, un creux, un S rapide.
+2. **Grand 8 de Kepler** (niveau 2) : tube de lumière, chute de 375 m, looping géant, vrille, hélice.
+3. **Tranchée de la Géante** (niveau 3) : tranchée étroite sous le soleil rouge, chicanes en épingle.
+4. **Vrille du Noyau** (niveau 4) : la route se tord sur elle-même, hélice autour du trou noir,
+   looping à ciel ouvert, chandelle.
+5. **Canyons d'Élysion** (niveau 3) : slalom au ras de la mer sous les arches, montée vers les îles du ciel, plongeon.
+6. **Aurore Vertigo** (niveau 5) : chute libre de 750 m vers la mer sous les aurores, double looping,
+   double vrille, hélice vers le ciel.
+
+Les tracés sont décrits dans `scripts/race.gd` (liste `CIRCUITS`), comme une tortue :
+ligne droite, virage, looping, vrille, hélice. La piste est une courbe 3D fermée ; le décor
+(ciel, planètes, mer) suit le vaisseau pour paraître infiniment loin.
+
 ## Organisation
 
 ```
@@ -127,6 +158,8 @@ scripts/space_env.gd      décor : ciel, soleil, planètes, astéroïdes, poussi
 scripts/player.gd         vaisseau du joueur
 scripts/cockpit.gd        cockpit de la vue intérieure
 scripts/specials.gd       armes spéciales (laser, bombe, drones, bouclier réflecteur)
+scripts/race.gd           mode course : 6 circuits, piste 3D, rivaux, turbo, tours
+shaders/race_track        route et murs lumineux du mode course
 shaders/blackhole_disk    disque du trou noir (secteur Le Noyau)
 scripts/world.gd          monde d'Élysion : mer, arches, cristaux (après le trou noir)
 shaders/world_sky, ocean  ciel de planète et mer d'Élysion
@@ -135,7 +168,7 @@ shaders/                  ciel étoilé, planètes, atmosphères, anneaux, rayon
 assets/models/*.glb       modèles générés par tools/blender/make_models.py
 scripts/audio.gd          son 3D, bus Musique/Effets/Interface, fondus de musique
 assets/sfx/*.wav          bruitages générés par tools/make_sfx.py
-assets/music/*.wav        musiques (titre, combat, boss) générées par tools/make_music.py
+assets/music/*.wav        musiques (titre, combat, boss, course) générées par tools/make_music.py
 tools/audio_dsp.py        boîte à outils de synthèse (filtres, réverbération, supersaw)
 .github/workflows/        compilation automatique (.exe + .apk)
 ```
@@ -170,6 +203,7 @@ godot --fixed-fps 30 -- --capture=captures --shots=4,8 --prefix=jeu --wave=1 --s
 # monde d'Élysion : --wave=25 (jour) ou --wave=31 (nuit)   plongée dans le trou noir : --wave=20 --wormhole-at=1
 # arme spéciale : --special=laser (bombe, drones, miroir) --special-at=5   écran de choix : --menu=arsenal
 # boss final : --wave=24 --boss-hp=0.3 (phase 3)   fin du jeu : --wave=24 --victory-at=3
+# course : --race=1 (0 à 5)   plus loin sur la piste : --race-skip=1500   choix du circuit : --menu=course
 ```
 
 `--wave=6` démarre directement au vaisseau amiral.

@@ -87,11 +87,26 @@ func _add_arch(z: float) -> void:
 	n.position = Vector3(randf_range(-6.0, 6.0), SEA_Y - 3.0, z)
 	n.rotation.y = randf_range(-0.15, 0.15)
 	n.set_meta("kind", "arch")
+	n.visible = not racing
 	add_child(n)
 	_props.append(n)
 
 
+## Mode course : la mer reste fixe (le vaisseau se déplace vraiment), le décor qui défile est caché.
+var racing := false
+
+
+func set_race(on: bool) -> void:
+	racing = on
+	for n in _props:
+		n.visible = not on
+	if on:
+		ocean_mat.set_shader_parameter("offset", 0.0)
+
+
 func _process(delta: float) -> void:
+	if racing:
+		return
 	var v := SPEED * (1.0 + warp * 8.0) * delta
 	_offset = fmod(_offset + v, 100000.0)
 	ocean_mat.set_shader_parameter("offset", _offset)

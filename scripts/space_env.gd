@@ -302,6 +302,9 @@ func apply_sector(index: int) -> void:
 		r.queue_free()
 	_rocks.clear()
 	_make_background_rocks(int(s["rocks"] * ROCKS_MULT[quality]))
+	if racing:
+		for r in _rocks:
+			r.visible = false
 
 
 func _planet(radius: float, pos: Vector3, params: Dictionary, atmo: Color, atmo_i: float) -> Node3D:
@@ -581,6 +584,8 @@ func set_warp(amount: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if racing:
+		return
 	_scroll_abyss(delta)
 	var speed := 1.0 + warp * 12.0
 	for r in _rocks:
@@ -593,6 +598,25 @@ func _process(delta: float) -> void:
 		var body: Node3D = p.get_meta("body")
 		body.rotate_y(delta * 0.01)
 		p.position.z += delta * 2.0
+
+
+## Mode course : le décor suit le vaisseau (ciel, planètes, mer), donc on cache ce qui défile
+## (astéroïdes de fond, poussière, abîme, décor d'Élysion) ; la piste a son propre décor.
+var racing := false
+
+
+func set_race(on: bool) -> void:
+	racing = on
+	for r in _rocks:
+		r.visible = not on
+	_dust.visible = not on
+	_dust.emitting = not on
+	for m in _abyss:
+		m.visible = not on and not is_world() and m.visible
+	if _world != null:
+		_world.set_race(on)
+	if not on:
+		position = Vector3.ZERO
 
 
 func apply_quality(q: int, vr: bool = false) -> void:

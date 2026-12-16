@@ -116,6 +116,16 @@ var _worm: Wormhole
 var _trench: Trench
 var _worm_sector := 0
 var _worm_rumble := 0.0
+## Mode course : la course en cours (null sinon) et le circuit choisi.
+var race: Race = null
+var race_index := 0
+var _race_up := Vector3.UP
+var _race_fov := 68.0
+var _race_cam_off := Vector2.ZERO
+var _race_roll_held := false
+var _race_rumble := 0.0
+var _capture_race := -1
+var _capture_race_skip := 0.0
 
 # Mode capture (captures d'écran automatiques pour les mises à jour)
 var capture_dir := ""
@@ -173,6 +183,8 @@ func _ready() -> void:
 
 	if capture_dir != "" and _capture_menu != "":
 		_capture_menus()
+	elif capture_dir != "" and _capture_race >= 0:
+		start_race(_capture_race)
 	elif capture_dir != "":
 		_start_game()
 		weapon_level = 4
@@ -284,6 +296,10 @@ func _parse_args() -> void:
 			_capture_victory_at = float(arg.substr(13))
 		elif arg.begins_with("--shop-at="):
 			_capture_shop_at = float(arg.substr(10))
+		elif arg.begins_with("--race="):
+			_capture_race = int(arg.substr(7))
+		elif arg.begins_with("--race-skip="):
+			_capture_race_skip = float(arg.substr(12))
 	if capture_dir != "" and capture_times.is_empty():
 		capture_times = [3.0, 7.0, 11.0]
 
@@ -596,6 +612,7 @@ func _make_audio() -> void:
 
 # ------------------------------------------------------------------ états
 func show_title() -> void:
+	_end_race()
 	state = "title"
 	wave = 0
 	get_tree().paused = false
@@ -609,6 +626,7 @@ func show_title() -> void:
 
 
 func _start_game() -> void:
+	_end_race()
 	state = "play"
 	score = 0
 	lives = 3
@@ -773,7 +791,7 @@ func _roll_credits() -> void:
 
 ## Pause (Échap / bouton Start) : le jeu se fige et le menu pause s'ouvre.
 func pause() -> void:
-	if state != "play":
+	if state != "play" and state != "race":
 		return
 	get_tree().paused = true
 	_beam_sound.stream_paused = true
@@ -788,6 +806,9 @@ func resume() -> void:
 
 func abandon() -> void:
 	resume()
+	if state == "race":
+		open_race_select()
+		return
 	_game_over()
 
 
@@ -1499,6 +1520,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		hud.message("", "Musique : " + ("oui" if audio.toggle_music() else "non"), 1.2)
 		return
 	# Quand un menu est ouvert, c'est lui qui lit les touches (et les lignes se touchent au doigt).
+	if menus.current == "" and state == "race":
+		if event.is_action_pressed("pause"):
+			pause()
+		elif event.is_action_pressed("roll"):
+			_race_roll()
+		elif event.is_action_pressed("view"):
+			toggle_view()
+		elif event is InputEventScreenTouch:
+			_touch_active = event.pressed
+			_touch_target = event.position
+		elif event is InputEventScreenDrag and _touch_active:
+			_touch_target = event.position
+		return
 	if menus.current != "" or state != "play":
 		return
 	if event is InputEventScreenTouch:
@@ -1583,6 +1617,11 @@ func _process(delta: float) -> void:
 	if state == "transit":
 		_update_wormhole(delta)
 		_update_hud()
+		_update_capture(delta)
+		return
+	if state == "race" and race != null:
+		_update_race(delta)
+		_update_dynamic_res(delta)
 		_update_capture(delta)
 		return
 	_update_camera(delta)
@@ -1957,6 +1996,15 @@ func _capture_menus() -> void:
 		"pause":
 			_start_game()
 			menus.open("pause")
+		"course":
+			menus.race_records = {"orion": {"time": 98.42, "place": 1, "lap": 31.87}, "kepler": {"time": 121.6, "place": 2, "lap": 39.9},
+				"tranchee": {"time": 104.3, "place": 4, "lap": 33.5}}
+			open_race_select()
+			menus.sel = 3
+			menus.refresh()
+		"titre":
+			menus.sel = 1
+			menus.refresh()
 		"arsenal":
 			_start_game()
 			specials.current = "drones"
@@ -2184,3 +2232,281 @@ func toggle_view() -> void:
 	audio.play_ui("menu", -6.0, 0.8)
 	if menus.current == "options":
 		menus.refresh()
+
+
+# ------------------------------------------------------------------ mode course
+## Écran de choix du circuit (onglet COURSE du menu de démarrage).
+func open_race_select() -> void:
+	if race != null:
+		_end_race()
+		show_title()
+	menus.open("course")
+	menus.sel = race_index
+	menus.refresh()
+
+
+## Lance une course : décor du circuit, piste, rivaux, compte à rebours.
+func start_race(index: int) -> void:
+	_end_race()
+	get_tree().paused = false
+	menus.close()
+	race_index = index
+	specials.stop()
+	for e in enemies:
+		e.queue_free()
+	enemies.clear()
+	for p in shots + enemy_shots:
+		if is_instance_valid(p):
+			p.queue_free()
+	shots.clear()
+	enemy_shots.clear()
+	for u in powerups:
+		if is_instance_valid(u):
+			u.queue_free()
+	powerups.clear()
+	_spawn_queue.clear()
+	_clear_trench()
+	boss = null
+	beam.visible = false
+	beam_time = 0.0
+	_beam_sound.stop()
+	for o in options:
+		o.queue_free()
+	options.clear()
+	hud.boss_bar.visible = false
+	hud.show_stats(false)
+	hud.show_race(true)
+	var info: Dictionary = Race.CIRCUITS[index]
+	env.apply_sector(info["env"])
+	env.set_warp(0.0)
+	env.set_race(true)
+	race = Race.new()
+	race.game = self
+	add_child(race)
+	race.setup(index, menus.difficulty)
+	if _capture_race_skip > 0.0:
+		race.phase = "race"
+		race.countdown = 0.0
+		race.dist = _capture_race_skip
+		race.speed = Race.CRUISE
+		for rv in race.rivals:
+			rv["dist"] += _capture_race_skip + 20.0
+			rv["speed"] = Race.CRUISE
+	state = "race"
+	player.visible = true
+	player.invulnerable = 0.0
+	player.transform = Transform3D()
+	_race_up = Vector3.UP
+	_race_fov = 68.0
+	_race_cam_off = race.offset
+	if camera != null:
+		camera.global_position = race.point(race.dist - 12.0, race.offset + Vector2(0, 3.0))
+	if _sight != null:
+		_sight.visible = false
+	if _capture_race_skip <= 0.0:
+		hud.message(info["name"], "%d tours contre 5 pilotes" % Race.LAPS, 2.6)
+	audio.music("course", 1.0)
+	audio.play_ui("wave_start", -4.0, 0.8)
+
+
+func restart_race() -> void:
+	resume()
+	start_race(race_index)
+
+
+## Sortie du mode course : on range la piste et on remet le décor normal.
+func _end_race() -> void:
+	if race == null:
+		return
+	race.queue_free()
+	race = null
+	env.set_race(false)
+	env.position = Vector3.ZERO
+	hud.show_race(false)
+	player.transform = Transform3D(Basis(), Vector3(0, -1.0, 0))
+	player.set_cockpit(false)
+	_set_cockpit(false)
+	_engine.pitch_scale = 1.0
+	if camera != null:
+		camera.fov = 68.0
+		camera.position = Vector3(0, 5.5, 12.0)
+	if xr_active:
+		_xr_origin.transform = Transform3D()
+
+
+func _race_roll() -> void:
+	if race == null or race.phase != "race":
+		return
+	var dir := _input_vector().x
+	if absf(dir) < 0.2:
+		dir = -1.0 if race.offset.x > 0.0 else 1.0
+	if player.barrel_roll(dir):
+		audio.play_at("roll", player.global_position, -2.0)
+		rumble(0.4, 0.5)
+
+
+func _update_race(delta: float) -> void:
+	var input := Vector2.ZERO
+	var want_turbo := false
+	var brake := false
+	if race.phase == "race" and menus.current == "":
+		input = _input_vector()
+		want_turbo = Input.is_action_pressed("fire") or Input.is_action_pressed("super")
+		brake = _depth_input() < -0.4
+		if _touch_active:
+			# Au doigt : glisser pour se déplacer, le turbo se déclenche tout seul.
+			var vs := get_viewport().get_visible_rect().size
+			var c := (_touch_target - vs * 0.5) / (vs * 0.25)
+			input = Vector2(c.x, -c.y).limit_length(1.0)
+			want_turbo = true
+		if xr_active:
+			var b := _xr_buttons()
+			want_turbo = want_turbo or b.x == 1 or b.y == 1
+			var r := _xr_roll_pressed()
+			if r and not _race_roll_held:
+				_race_roll()
+			_race_roll_held = r
+			var v := _xr_right != null and _xr_right.get_is_active() and _xr_right.is_button_pressed("by_button")
+			if v and not _xr_view_held:
+				toggle_view()
+			_xr_view_held = v
+	if capture_dir != "" or race.phase == "finished":
+		# Autopilote : captures et tour d'honneur après l'arrivée.
+		var goal := race.autopilot_target()
+		input = ((goal - race.offset) / 4.0).limit_length(1.0)
+		want_turbo = race.turbo > 25.0 and race.phase == "race"
+	var ev := race.update(delta, input, want_turbo, brake, player.invulnerable > 0.0)
+	_race_events(ev)
+	# Le vaisseau suit la piste, penché selon le déplacement.
+	var t := race.frame(race.dist)
+	player.velocity = race.off_vel
+	player.velocity_z = 0.0
+	player._bank()
+	var ship := Transform3D(t.basis, t.origin + t.basis * Vector3(race.offset.x, race.offset.y, 0))
+	player.global_transform = ship
+	_engine.pitch_scale = 0.8 + race.speed / Race.CRUISE * 0.6
+	_race_view(delta, t, ship)
+	# Le décor (ciel, planètes, mer) suit le vaisseau : il paraît infiniment loin.
+	var here := player.global_position
+	env.global_position = Vector3(here.x, 0.0, here.z) if env.is_world() else here
+	var standings := race.rank()
+	hud.update_race(standings, Race.RIVALS.size() + 1, race.lap(), Race.LAPS, race.finish_time if race.phase == "finished" else race.time, race.best_lap,
+		int((race.speed + race.boost_kick) * 3.6), race.turbo, race.turbo_on, race.phase == "countdown")
+	if xr_active:
+		var menu_now := _xr_menu_pressed()
+		if menu_now and not _xr_menu_held and race.phase != "finished":
+			if get_tree().paused:
+				resume()
+			else:
+				pause()
+		_xr_menu_held = menu_now
+
+
+## Caméra de course : derrière le vaisseau (vue extérieure) ou dans le cockpit, et la tête en VR.
+func _race_view(delta: float, t: Transform3D, ship: Transform3D) -> void:
+	var inside := menus.view_inside
+	var fast := clampf((race.speed + race.boost_kick - Race.CRUISE) / (Race.TURBO - Race.CRUISE), 0.0, 1.5)
+	_race_up = _race_up.lerp(t.basis.y, clampf(delta * 6.0, 0.0, 1.0)).normalized()
+	if xr_active:
+		var eye := Vector3(0, _eye_h, 0)
+		_eye_h = lerpf(_eye_h, clampf(_xr_head.position.y, 0.4, 2.2), clampf(delta * 0.5, 0.0, 1.0))
+		_set_cockpit(inside)
+		var seat := Vector3(0, 0.3, 0.1) if inside else Vector3(0, 1.3, 4.6)
+		var head := ship * seat
+		if _shake > 0.0 and menus.shake and menus.vr_mode == 1:
+			head += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * _shake * _shake * 0.2
+		_xr_origin.basis = t.basis
+		_xr_origin.position = head - t.basis * eye
+		# Confort : vignette qui resserre la vue quand ça va vite ou que ça tourne fort.
+		var target := 0.0
+		if menus.vr_mode == 0:
+			target = 0.25 + fast * 0.35
+		_vignette_amt = lerpf(_vignette_amt, target, clampf(delta * 4.0, 0.0, 1.0))
+		_vignette.set_shader_parameter("intensity", _vignette_amt)
+		_race_rumble -= delta
+		if _race_rumble <= 0.0 and race.turbo_on:
+			_race_rumble = 0.25
+			rumble(0.25, 0.2)
+		return
+	if camera == null:
+		return
+	_shake = maxf(0.0, _shake - delta * 1.5)
+	_race_fov = lerpf(_race_fov, (80.0 if inside else 68.0) + fast * 14.0, clampf(delta * 3.0, 0.0, 1.0))
+	camera.fov = _race_fov
+	_set_cockpit(inside)
+	if inside:
+		var bank := clampf(-race.off_vel.x * 0.02, -0.3, 0.3) + player.roll_angle
+		camera.global_transform = Transform3D(t.basis * Basis(Vector3(0, 0, 1), bank), ship * Vector3(0, 0.3, 0.1))
+	else:
+		# La caméra roule sur la piste juste derrière, et suit les écarts du vaisseau avec un peu de retard.
+		_race_cam_off = _race_cam_off.lerp(race.offset, clampf(delta * 6.0, 0.0, 1.0))
+		var back := 8.5 + fast * 2.5
+		var goal := race.point(race.dist - back, _race_cam_off + Vector2(0, 2.4))
+		if race.phase == "finished":
+			# Tour d'honneur : la caméra tourne lentement autour du vaisseau.
+			var a := race.time * 0.4
+			goal = ship * Vector3(sin(a) * 9.0, 2.5, cos(a) * 9.0)
+			camera.global_position = camera.global_position.lerp(goal, clampf(delta * 4.0, 0.0, 1.0))
+		else:
+			camera.global_position = goal
+		var look := race.point(race.dist + 30.0, race.offset * 0.7)
+		if race.phase == "finished":
+			look = ship.origin
+		camera.look_at(look, _race_up)
+	if _shake > 0.0 and menus.shake:
+		var k := _shake * _shake
+		camera.position += Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * k * 0.5
+
+
+## Sons, secousses et messages selon ce qui vient d'arriver dans la course.
+func _race_events(ev: Dictionary) -> void:
+	if ev.has("count"):
+		var c: int = ev["count"]
+		if c > 0:
+			hud.message(str(c), "", 0.9)
+			audio.play_ui("menu", 0.0, 0.8)
+	if ev.has("go"):
+		hud.message("GO !", "", 1.0)
+		audio.play_ui("start", 0.0, 1.2)
+		rumble(0.6, 0.3)
+	if ev.has("crash"):
+		Fx.explosion(actors, player.global_position - player.global_basis.z * 2.0, 0.9, Color(3, 1.5, 0.6))
+		audio.play_at("explosion", player.global_position, 0.0)
+		_shake = maxf(_shake, 0.8)
+		hud.flash(0.5, Color(1.0, 0.4, 0.2))
+		rumble(1.0, 0.4)
+		player.invulnerable = 1.0
+	if ev.has("scrape"):
+		Fx.sparks(actors, player.global_position, Color(3, 2.2, 1.2))
+		audio.play_at("hit", player.global_position, -10.0, 1.4, 0.1)
+		rumble(0.2, 0.1)
+	if ev.has("bump"):
+		audio.play_at("impact", player.global_position, -6.0, 1.0, 0.25)
+		_shake = maxf(_shake, 0.3)
+		rumble(0.5, 0.15)
+	if ev.has("boost"):
+		audio.play_at("whoosh", player.global_position, 2.0, 1.3)
+		hud.flash(0.25, Color(0.4, 0.8, 1.0))
+		rumble(0.5, 0.3)
+	if ev.has("ring"):
+		audio.play_ui("coin", -4.0, 1.2)
+	if ev.has("lap"):
+		var l: int = ev["lap"]
+		hud.message("TOUR %d / %d" % [l, Race.LAPS] if l < Race.LAPS else "DERNIER TOUR !", "Tour en " + Race.fmt_time(race.lap_times[-1]), 2.0)
+		audio.play_ui("super_ready", -2.0)
+	if ev.has("finish"):
+		var p: int = ev["finish"]
+		hud.message(_place_text(p), "Temps " + Race.fmt_time(race.finish_time), 3.0)
+		audio.play_ui("victoire" if p <= 3 else "game_over", -2.0)
+		audio.music("titre", 4.0)
+		var rec := menus.add_race_result(Race.CIRCUITS[race_index]["id"], race.finish_time, p, race.best_lap) if capture_dir == "" else false
+		menus.race_new_record = rec
+		get_tree().create_timer(3.5).timeout.connect(func():
+			if race != null and state == "race":
+				menus.open("course_fin"))
+
+
+static func _place_text(p: int) -> String:
+	if p == 1:
+		return "1ER !"
+	return "%dE" % p

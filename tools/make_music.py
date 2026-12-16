@@ -1,7 +1,7 @@
 """Compose les musiques de Nova Strike dans un style rétro (Amiga / consoles 16 bits).
 
 Utilisation : python tools/make_music.py
-Produit assets/music/titre.wav, combat.wav et boss.wav (stéréo 44,1 kHz, boucles sans coupure).
+Produit assets/music/titre.wav, combat.wav, boss.wav et course.wav (stéréo 44,1 kHz, boucles sans coupure).
 
 Comme un « tracker » de l'époque : quatre voix (batterie, basse, accords en arpèges
 rapides, mélodie en onde carrée), panoramique gauche/droite marqué, son 8 bits
@@ -298,6 +298,48 @@ def compose_title(tr, off):
     tr.melody(tr.lead, off, TITLE_THEME, 0.9, 0, 0.4)
 
 
+# ------------------------------------------------------------------ course : 166 BPM, mi mineur, pied au plancher
+COURSE_CHORDS = [(52, MIN), (48, MAJ), (50, MAJ), (47, MIN)] * 2 + [(48, MAJ), (50, MAJ), (52, MIN), (52, MIN),
+                                                                    (45, MIN), (48, MAJ), (50, MAJ), (47, MAJ)]
+COURSE_A = [
+    (76, .5), (79, .5), (83, .5), (81, .5), (79, .5), (76, .5), (79, 1),
+    (72, .5), (76, .5), (79, .5), (81, .5), (79, 1), (76, 1),
+    (74, .5), (78, .5), (81, .5), (79, .5), (78, .5), (74, .5), (78, 1),
+    (71, .5), (74, .5), (78, .5), (79, .5), (78, 1), (75, 1),
+]
+COURSE_B = [
+    (84, .75), (83, .25), (81, .5), (79, .5), (81, 1), (76, 1),
+    (86, .75), (84, .25), (83, .5), (81, .5), (83, 2),
+    (88, .5), (86, .5), (84, .5), (83, .5), (84, .5), (86, .5), (88, 1),
+    (91, 1), (90, 1), (88, 2),
+]
+
+
+def compose_course(tr, off):
+    for bar in range(16):
+        b = off + bar
+        root, q = COURSE_CHORDS[bar]
+        if bar < 8:
+            tr.groove(b, "break" if bar < 2 else "double", 1.0)
+            tr.bass_line(b, root, "octave", 1.0)
+        else:
+            tr.groove(b, "double", 1.1)
+            tr.bass_line(b, root, "galop", 1.05)
+        tr.chip_chord(tr.t(b), root, q, tr.beat * 4, 0.026, 1.0)
+        if bar % 4 == 3:
+            tr.fill(b)
+        if bar in (0, 8):
+            tr.crash(tr.t(b))
+            tr.stab(tr.t(b), root, q, 1.1)
+    tr.riser(off + 6, 8)
+    tr.melody(tr.lead, off, COURSE_A)
+    tr.melody(tr.lead, off + 4, COURSE_A, 1.0, 12)
+    tr.melody(tr.lead, off + 8, COURSE_B, 1.1)
+    tr.melody(tr.lead2, off + 8, COURSE_B, 0.5, -12, 0.5)
+    tr.melody(tr.lead, off + 12, COURSE_B, 1.1, 0)
+    tr.melody(tr.lead2, off + 12, COURSE_A, 0.45, 0, 0.5)
+
+
 if __name__ == "__main__":
     np.random.seed(9)
     os.makedirs(OUT, exist_ok=True)
@@ -305,6 +347,7 @@ if __name__ == "__main__":
         ("titre", 116, 8, compose_title, 0.2),
         ("combat", 152, 16, compose_combat, 0.1),
         ("boss", 172, 16, compose_boss, 0.08),
+        ("course", 166, 16, compose_course, 0.08),
     ):
         tr = Tracker(bpm, bars)
         twice(tr, fn)
