@@ -232,8 +232,8 @@ func _title() -> String:
 		"sonara": return "SONARA, LE MONDE-MUSIQUE"
 		"sonara_fin": return (game.race as Sonara).bilan()[0] if game.race is Sonara else "SONARA"
 		"karts": return "COUPE DES KARTS"
-		"kart_fin": return ("GRAND PRIX  -  COURSE %d / 4" % (game.kart_manche + 1)) if game.kart_manche >= 0 else "ARRIVÉE  -  " + Karts.PISTES[game.kart_index]["name"]
-		"kart_podium": return "PODIUM DU GRAND PRIX"
+		"kart_fin": return ("%s  -  COURSE %d / %d" % [KartPistes.COUPES[kart_coupe]["nom"], game.kart_manche + 1, KartPistes.COUPES[kart_coupe]["pistes"].size()]) if game.kart_manche >= 0 else "ARRIVÉE  -  " + Karts.PISTES[game.kart_index]["name"]
+		"kart_podium": return "PODIUM  -  " + KartPistes.COUPES[kart_coupe]["nom"]
 		"course": return "COURSE  -  CHOIX DU CIRCUIT"
 		"course_fin": return "ARRIVÉE  -  " + Race.CIRCUITS[game.race_index]["name"]
 		"shop": return "BOUTIQUE  -  SECTEUR %d TERMINÉ" % game.shown_sector
@@ -331,9 +331,12 @@ func _rows() -> Array:
 			r.append(_row("RETOUR"))
 			return r
 		"karts":
-			var gp := medal(int(race_records.get("kart_gp", {}).get("place", 9)))
-			var r := [_row("GRAND PRIX : LES 4 CIRCUITS", "", "COUPE " + gp if gp != "" else "--"), _row("PILOTE", "", "< %s >" % Karts.PILOTES[kart_pilote]["nom"])]
-			for c in Karts.PISTES:
+			var coupe: Dictionary = KartPistes.COUPES[kart_coupe]
+			var gp := medal(int(race_records.get(coupe["id"], {}).get("place", 9)))
+			var r := [_row("COUPE  %d / %d" % [kart_coupe + 1, KartPistes.COUPES.size()], "", "< %s >" % coupe["nom"].trim_prefix("COUPE ")), _row("GRAND PRIX : LES %d CIRCUITS" % coupe["pistes"].size(), "", "COUPE " + gp if gp != "" else "--"),
+				_row("PILOTE", "", "< %s >" % Karts.PILOTES[kart_pilote]["nom"])]
+			for i in coupe["pistes"]:
+				var c: Dictionary = Karts.PISTES[i]
 				var rec: Dictionary = race_records.get(c["id"], {})
 				var m := medal(int(rec.get("place", 9)))
 				r.append(_row(c["name"], "NIVEAU %d/5" % c["stars"], (m + "  " if m != "" else "") + (Race.fmt_time(float(rec["time"])) if rec.has("time") else "--:--.--")))
@@ -341,7 +344,7 @@ func _rows() -> Array:
 			return r
 		"kart_fin":
 			if game.kart_manche >= 0:
-				return [_row("COURSE SUIVANTE" if game.kart_manche < Karts.PISTES.size() - 1 else "MONTER AU PODIUM"), _row("ABANDONNER LE GRAND PRIX")]
+				return [_row("COURSE SUIVANTE" if game.kart_manche < KartPistes.COUPES[kart_coupe]["pistes"].size() - 1 else "MONTER AU PODIUM"), _row("ABANDONNER LE GRAND PRIX")]
 			return [_row("REJOUER"), _row("CIRCUIT SUIVANT"), _row("CHOIX DU CIRCUIT"), _row("MENU PRINCIPAL")]
 		"kart_podium":
 			return [_row("REFAIRE UN GRAND PRIX"), _row("CHOIX DU CIRCUIT"), _row("MENU PRINCIPAL")]
@@ -402,14 +405,17 @@ func _desc() -> String:
 			return (game.race as Sonara).bilan()[1] if game.race is Sonara else ""
 		"karts":
 			var aide := "  Tourne avec le stick (ou en levant les mains comme sur un volant : PILOTAGE VR = MAIN). Gâchette droite : déraper. Gâchette gauche : objet." if game.xr_active else ("  Glisse le pouce gauche pour tourner, boutons DÉRAPE et OBJET à droite." if OS.has_feature("mobile") else "  Flèches : tourner. Espace : déraper (garde appuyé !). E : objet. Bas : freiner.")
+			var coupe: Dictionary = KartPistes.COUPES[kart_coupe]
 			if sel == 0:
-				return "Quatre courses à la suite. 15 points au premier, 12 au deuxième, 10 au troisième. Les trois meilleurs montent sur le podium." + aide
+				return "Gauche / droite pour changer de coupe.  " + coupe["mot"]
 			if sel == 1:
+				return ["Quatre", "Cinq"][int(coupe["pistes"].size() == 5)] + " courses à la suite. 15 points au premier, 12 au deuxième, 10 au troisième. Les trois meilleurs montent sur le podium." + aide
+			if sel == 2:
 				var p: Dictionary = Karts.PILOTES[kart_pilote]
 				return "Gauche / droite pour changer.  VITESSE %s   DÉPART %s   VIRAGES %s" % [_jauge(p["vit"], 0.96, 1.04), _jauge(p["acc"], 0.7, 1.3), _jauge(p["man"], 0.85, 1.17)]
-			if sel - 2 >= Karts.PISTES.size():
+			if sel - 3 >= coupe["pistes"].size():
 				return "Retour au menu principal."
-			return Karts.PISTES[sel - 2]["desc"] + aide
+			return Karts.PISTES[coupe["pistes"][sel - 3]]["desc"] + aide
 		"kart_fin", "kart_podium":
 			if not game.race is Karts:
 				return ""
@@ -457,7 +463,7 @@ func _desc() -> String:
 			if sel == 3:
 				return "Un monde noir où seul le son se voit : attrape la mélodie, choisis ta route aux carrefours ou fuis le Silence. Trois nouveaux modes de jeu !"
 			if sel == 4:
-				return "De vraies courses de karts : volant, dérapages, cadeaux et pièces. 8 pilotes, 4 circuits de jouets et un Grand Prix avec podium !"
+				return "De vraies courses de karts : volant, dérapages, cadeaux et pièces. 8 pilotes, 14 circuits et trois Grands Prix avec podium !"
 			if sel == 5:
 				return "Mode COURSE : 6 circuits de folie et 3 grandes courses de combat (armes et pièges sur la route), 3 tours contre 5 pilotes."
 			return "Déplacement : flèches ou ZQSD   Tir : Espace   Super tir : B   Spécial : E   Tonneau : R   Vue : V   Pause : Échap"
@@ -466,6 +472,8 @@ func _desc() -> String:
 
 ## Pilote choisi pour les karts (gardé d'une partie à l'autre).
 var kart_pilote := 0
+## Coupe affichée dans le menu des karts (et coupe du Grand Prix en cours).
+var kart_coupe := 0
 
 
 static func _jauge(v: float, lo: float, hi: float) -> String:
@@ -564,7 +572,12 @@ func activate(dir: int) -> void:
 				audio.play_ui("start", -4.0)
 				game.start_race(sel)
 		"karts":
-			if sel == 1:
+			if sel == 0:
+				kart_coupe = wrapi(kart_coupe + (1 if dir == 0 else dir), 0, KartPistes.COUPES.size())
+				audio.play_ui("menu", -6.0, 1.2)
+				refresh()
+				return
+			if sel == 2:
 				kart_pilote = wrapi(kart_pilote + (1 if dir == 0 else dir), 0, Karts.PILOTES.size())
 				save_options()
 				audio.play_ui("menu", -6.0, 1.2)
@@ -572,28 +585,32 @@ func activate(dir: int) -> void:
 				return
 			if dir != 0:
 				return
-			if sel - 2 >= Karts.PISTES.size():
+			var pistes: Array = KartPistes.COUPES[kart_coupe]["pistes"]
+			if sel - 3 >= pistes.size():
 				back()
 				return
 			audio.play_ui("start", -4.0)
-			if sel == 0:
+			if sel == 1:
 				game.start_grand_prix()
 			else:
-				game.start_kart(sel - 2)
+				game.start_kart(pistes[sel - 3])
 		"kart_fin":
 			if dir != 0:
 				return
 			if game.kart_manche >= 0:
 				if sel == 1:
 					game.open_kart_select()
-				elif game.kart_manche < Karts.PISTES.size() - 1:
-					game.start_kart(game.kart_manche + 1, game.kart_manche + 1)
+				elif game.kart_manche < KartPistes.COUPES[kart_coupe]["pistes"].size() - 1:
+					game.start_kart(KartPistes.COUPES[kart_coupe]["pistes"][game.kart_manche + 1], game.kart_manche + 1)
 				else:
 					game.podium_kart()
 				return
 			match sel:
 				0: game.start_kart(game.kart_index)
-				1: game.start_kart((game.kart_index + 1) % Karts.PISTES.size())
+				1:
+					# Le suivant de la même coupe, dans l'ordre du menu.
+					var pistes: Array = KartPistes.COUPES[KartPistes.coupe_de(game.kart_index)]["pistes"]
+					game.start_kart(pistes[(pistes.find(game.kart_index) + 1) % pistes.size()])
 				2: game.open_kart_select()
 				3: game.show_title()
 		"kart_podium":

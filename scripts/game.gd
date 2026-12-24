@@ -2228,12 +2228,14 @@ func _capture_menus() -> void:
 		"sonara":
 			open_sonara_select()
 		"karts":
+			kart_index = maxi(_capture_kart, 0)
 			open_kart_select()
 		"kart_fin", "kart_podium":
+			menus.kart_coupe = KartPistes.coupe_de(maxi(_capture_kart, 0))
 			start_grand_prix()
-			for m in Karts.PISTES.size():
+			for m in KartPistes.COUPES[menus.kart_coupe]["pistes"].size():
 				kart_manches.append(range(Karts.PILOTES.size()))
-			kart_manche = 3
+			kart_manche = kart_manches.size() - 1
 			race.phase = "finished"
 			race.place = 1
 			if _capture_menu == "kart_podium":
@@ -2518,14 +2520,15 @@ func open_kart_select() -> void:
 	if race != null:
 		_end_race()
 		show_title()
+	menus.kart_coupe = KartPistes.coupe_de(kart_index)
 	menus.open("karts")
-	menus.sel = 0 if kart_manche >= 0 else kart_index + 2
+	menus.sel = 1 if kart_manche >= 0 else 3 + KartPistes.COUPES[menus.kart_coupe]["pistes"].find(kart_index)
 	menus.refresh()
 
 
 func start_grand_prix() -> void:
 	kart_manches.clear()
-	start_kart(0, 0)
+	start_kart(KartPistes.COUPES[menus.kart_coupe]["pistes"][0], 0)
 
 
 func start_kart(index: int, manche: int = -1) -> void:
@@ -2555,7 +2558,7 @@ func start_kart(index: int, manche: int = -1) -> void:
 		for q in k.karts:
 			q["d"] += _capture_race_skip
 			q["v"] = 35.0
-	hud.message(Karts.PISTES[index]["name"], ("GRAND PRIX  %d / 4" % (manche + 1)) if manche >= 0 else "%d tours, 8 pilotes" % Karts.TOURS, 2.2)
+	hud.message(Karts.PISTES[index]["name"], ("GRAND PRIX  %d / %d" % [manche + 1, KartPistes.COUPES[menus.kart_coupe]["pistes"].size()]) if manche >= 0 else "%d tours, 8 pilotes" % Karts.TOURS, 2.2)
 	audio.music(Karts.PISTES[index]["track"], 0.8)
 	audio.allure(1.0)
 	_engine.stop()
@@ -2590,7 +2593,7 @@ func podium_kart() -> void:
 	_kart_podium = (race as Karts).podium(ordre)
 	var pl := ordre.find(menus.kart_pilote) + 1
 	if capture_dir == "":
-		menus.add_race_result("kart_gp", 0.0, pl, 0.0)
+		menus.add_race_result(KartPistes.COUPES[menus.kart_coupe]["id"], 0.0, pl, 0.0)
 	hud.show_race(false)
 	hud.message("PODIUM", "1. %s   2. %s   3. %s" % [Karts.PILOTES[ordre[0]]["nom"], Karts.PILOTES[ordre[1]]["nom"], Karts.PILOTES[ordre[2]]["nom"]], 4.5)
 	audio.duck(10.0, 5.0)

@@ -885,7 +885,15 @@ func set_kart(d: Dictionary) -> void:
 	var dir := Vector3(-0.45, 0.62, -0.6)
 	_kart_ciel.set_shader_parameter("dir_astre", dir)
 	_env.sky.sky_material = _kart_ciel
-	_env.fog_enabled = false
+	_env.fog_enabled = d.has("brume")
+	if d.has("brume"):
+		_env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+		_env.fog_light_color = d["brume"][0]
+		_env.fog_light_energy = 1.0
+		_env.fog_density = d["brume"][1]
+		_env.fog_sky_affect = 0.0
+		_env.fog_aerial_perspective = 0.0
+		_env.fog_sun_scatter = 0.0
 	_env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	_env.adjustment_saturation = 1.08
 	_env.adjustment_contrast = 1.0

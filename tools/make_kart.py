@@ -12,6 +12,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from audio_dsp import RATE, add_at, drive, env_adsr, env_exp, filt, midi, osc, pulse, reverb, save_wav  # noqa: E402
+from kart_airs import AIRS  # noqa: E402
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 SFX = os.path.join(ICI, "..", "assets", "sfx")
@@ -234,6 +235,105 @@ class Groupe:
         s = sum(osc("saw", float(midi(q)) * k, n) for q in notes for k in (0.994, 1.0, 1.0063))
         return filt(s, "lp", clair) * env_adsr(n, 0.12, 0.2, 0.85, 0.4) * 0.045
 
+    # ------------------------------------------------ circuits 5 à 14
+    def _banjo(self, note, dur):
+        s = corde(float(midi(note)), 0.7, 1.0, 0.992)
+        return filt(filt(s, "hp", 350), "bp", 1700, 0.35) * np.exp(-temps(len(s)) * 6) * 1.3
+
+    def _violon(self, note, dur):
+        """Deux archets : dents de scie adoucies, caisse en bois, vibrato qui s'installe."""
+        n = int((dur + 0.08) * RATE)
+        t = temps(n)
+        s = np.zeros(n)
+        for k, v in ((1.0, 5.6), (1.0042, 6.1), (0.9965, 5.1)):
+            f = float(midi(note)) * k * (1 - 0.02 * np.exp(-t * 30)) * (1 + 0.008 * np.sin(2 * np.pi * v * t) * np.clip((t - 0.12) * 5, 0, 1))
+            s += osc("saw", f, n)
+        s = filt(s, "lp", 4200, 0.7) * 0.5 + filt(s, "bp", 480, 1.2) * 0.35 + filt(s, "bp", 2900, 1.5) * 0.25
+        return s * env_adsr(n, 0.035, 0.08, 0.85, min(0.1, dur / 2)) * 0.24
+
+    def _sifflet(self, note, dur):
+        n = int((dur + 0.05) * RATE)
+        t = temps(n)
+        f = float(midi(note)) * (1 - 0.06 * np.exp(-t * 26)) * (1 + 0.009 * np.sin(2 * np.pi * 6 * t) * np.clip((t - 0.15) * 4, 0, 1))
+        return (osc("sine", f, n) + filt(bruit(n), "bp", float(midi(note)), 6.0) * 0.25) * env_adsr(n, 0.03, 0.05, 0.9, 0.06) * 0.42
+
+    def _orgue(self, note, dur):
+        """Orgue de barbarie : tuyaux désaccordés d'un cheveu et soufflet qui tremble."""
+        if isinstance(note, tuple):
+            return sum(self._orgue(q, dur) for q in note) * 0.6
+        n = int((dur + 0.04) * RATE)
+        t = temps(n)
+        f = float(midi(note))
+        s = sum(osc("sine", f * h * k, n) * a for h, a in ((1, 1), (2, .55), (3, .32), (4, .2), (6, .08)) for k in (0.9985, 1.002))
+        return s * (1 + 0.14 * np.sin(2 * np.pi * 7 * t)) * env_adsr(n, 0.014, 0.03, 0.92, 0.04) * 0.2
+
+    def _clavecin(self, note, dur):
+        if isinstance(note, tuple):
+            return sum(self._clavecin(q, dur) for q in note) * 0.7
+        f = float(midi(note))
+        n = int(max(dur, 0.5) * RATE)
+        s = corde(f, n / RATE, 1.0, 0.996) + corde(f * 2, n / RATE, 1.0, 0.994) * 0.5
+        return filt(s[:n], "hp", 400) * np.exp(-temps(len(s[:n])) * 3.0) * 0.6
+
+    def _theremine(self, note, dur):
+        n = int((dur + 0.1) * RATE)
+        t = temps(n)
+        f = float(midi(note)) * (1 - 0.11 * np.exp(-t * 14)) * (1 + 0.018 * np.sin(2 * np.pi * 6.2 * t) * np.clip(t * 4, 0, 1))
+        s = osc("sine", f, n) + osc("sine", 2 * f, n) * 0.22 + osc("sine", 3 * f, n) * 0.1
+        return s * env_adsr(n, 0.06, 0.08, 0.9, 0.12) * 0.42
+
+    def _pianet(self, note, dur):
+        """Piano d'enfant : lames de métal frappées par des marteaux de plastique."""
+        if isinstance(note, tuple):
+            return sum(self._pianet(q, dur) for q in note) * 0.7
+        n = int(0.9 * RATE)
+        t = temps(n)
+        f = float(midi(note))
+        s = osc("sine", f, n) * np.exp(-t * 5) + osc("sine", f * 2.0, n) * np.exp(-t * 8) * 0.4 + osc("sine", f * 3.93, n) * np.exp(-t * 16) * 0.35
+        return (s + filt(bruit(n), "bp", 3000, 1.0) * np.exp(-t * 180) * 0.5) * 0.5
+
+    def _mirliton(self, note, dur):
+        n = int((dur + 0.04) * RATE)
+        t = temps(n)
+        f = float(midi(note)) * (1 - 0.05 * np.exp(-t * 20)) * (1 + 0.012 * np.sin(2 * np.pi * 5.5 * t))
+        s = pulse(f, n, 0.3) + osc("saw", f, n) * 0.6
+        s = filt(s, "bp", 1500, 0.7) + filt(s, "bp", 3100, 1.4) * 0.6
+        return np.tanh(s * 1.6) * env_adsr(n, 0.02, 0.05, 0.9, 0.05) * 0.3
+
+    def _nappeur(self, note, dur):
+        """Voix électronique douce des circuits de la mer et de la lune."""
+        n = int((dur + 0.18) * RATE)
+        t = temps(n)
+        f = float(midi(note)) * (1 + 0.006 * np.sin(2 * np.pi * 5 * t) * np.clip((t - 0.15) * 4, 0, 1))
+        s = osc("saw", f * 0.996, n) + osc("saw", f * 1.004, n) + pulse(f, n, 0.5) * 0.5
+        return filt(s, "lp", 900 + 2600 * np.exp(-t * 3.5), 1.3) * env_adsr(n, 0.012, 0.12, 0.75, 0.18) * 0.24
+
+    def _synthe_a(self, note, dur):
+        n = int(0.22 * RATE)
+        t = temps(n)
+        return filt(pulse(float(midi(note)), n, 0.35), "lp", 500 + 4200 * np.exp(-t * 22), 1.8) * np.exp(-t * 14) * 0.6
+
+    def _cloches(self, note, dur):
+        return cloche(float(midi(note)), 1.8, 2.2) * 0.4
+
+    def _grelots(self):
+        n = int(0.16 * RATE)
+        t = temps(n)
+        m = sum(osc("sine", f, n) for f in (5210, 6130, 7040, 8350, 9470)) * 0.16
+        return (m + filt(bruit(n), "bp", 7500, 1.0) * 0.4) * np.exp(-t * 26)
+
+    def _cymbalette(self):
+        n = int(0.4 * RATE)
+        return filt(bruit(n) + sum(osc("square", f, n) for f in (3917, 5331, 6873)) * 0.15, "hp", 5200) * np.exp(-temps(n) * 11)
+
+    def _fouet(self):
+        n = int(0.3 * RATE)
+        t = temps(n)
+        return filt(bruit(n), "bp", 1200 + 5000 * np.clip(t / 0.09, 0, 1), 1.4) * np.where(t < 0.09, (t / 0.09) ** 3 * 0.5, np.exp(-(t - 0.09) * 45) * 1.6)
+
+    def _bulles(self):
+        return _bulles(0.4, 5, 500, 1300)
+
 
 MAJ, MINE, SEPT = (0, 4, 7), (0, 3, 7), (0, 4, 7, 10)
 _NOTES = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
@@ -296,6 +396,94 @@ MORCEAUX = {
         "C": "F#6 2 B5 1 D6 1 | E6 1 D6 1 B5 2 | D6 2 G5 1 B5 1 | A5 1 B5 1 D6 2 | E6 2 B5 1 G5 1 | B5 1 D6 1 E6 2 | F#6 1.5 E6 .5 C#6 1 A#5 1 | C#6 1 F#5 1 - 2"}},
 }
 
+MORCEAUX.update(AIRS)
+
+
+def echelle(m, accord, tout):
+    """Les notes de l'accord (ou de la gamme) à partir de « bas », de plus en plus aiguës."""
+    root, iv = accord
+    base = [(root + k) % 12 for k in iv[:3]]
+    if tout:
+        ton, mode = m["gamme"]
+        t = _NOTES[ton[0]] + {"#": 1, "b": -1}.get(ton[1:], 0)
+        g = {(t + k) % 12 for k in mode}
+        # L'accord a le dernier mot : une note étrangère remplace sa voisine de la gamme.
+        for b in base:
+            if b not in g:
+                g -= {(b + 1) % 12, (b - 1) % 12} - set(base)
+                g.add(b)
+        base = g
+    return [n for n in range(m["bas"] - 12, m["bas"] + 40) if n % 12 in base]
+
+
+def chant_motifs(m, theme):
+    notes = []
+    for accord, lettre in zip(accords(m["acc"][theme]), m["forme"][theme]):
+        x = m["motifs"][lettre].split()
+        assert abs(sum(map(float, x[1::2])) - 4) < 1e-9, lettre
+        ech = [n for n in echelle(m, accord, False) if n >= m["bas"] - 2]
+        gam = echelle(m, accord, True)
+        for b, d in zip(x[::2], x[1::2]):
+            if b == "x":
+                notes.append((None, float(d)))
+                continue
+            n = ech[int(b.rstrip("+-"))]
+            if b[-1] == "+":
+                n = min(q for q in gam if q > n)
+            elif b[-1] == "-":
+                n = max(q for q in gam if q < n)
+            notes.append((n, float(d)))
+    return notes
+
+
+def _section(g, m, b, i, root, iv, theme, plein):
+    """Rythmique décrite par la partition (champ « jeu »)."""
+    j, beat = m["jeu"], g.beat
+    hum = lambda: 0.85 + 0.3 * rng.random()  # noqa: E731
+    deg = {0: 0, 3: iv[1], 5: iv[2], 8: 12}
+    ech = [root + o + k for o in (0, 12, 24) for k in iv[:3]]
+    if i == 0:
+        g.pose(g.t(b), g.son("cymbale"), 0.2, 0.62, 0.3)
+    fin = i == 7
+    for t in j.get("caisse", ()):
+        g.pose(g.t(b, t), g.son("caisse"), 0.62, 0.5, 0)
+    for t, v in j.get("claire", ()):
+        if v > 0.25 or plein:
+            g.pose(g.t(b, t), g.son("claire"), v * hum(), 0.5, 0.2)
+    for t in j.get("clap", ()):
+        g.pose(g.t(b, t), g.son("clap"), 0.36, 0.5, 0.25)
+    for t in j.get("cymbalette", ()):
+        g.pose(g.t(b, t), g.son("cymbalette"), 0.2, 0.66, 0.2)
+    for nom, v, p in (("charley", 0.24, 0.36), ("maracas", 0.24, 0.76), ("grelots", 0.34, 0.6)):
+        if nom in j:
+            for k in range(int(4 / j[nom])):
+                t = k * j[nom]
+                a = (True if j.get("contre") and t % 1 == 0.5 else fin and t == 3.5,) if nom == "charley" else ()
+                g.pose(g.t(b, t), g.son(nom, *a), v * (1.0 if t % 1 == 0.5 else 0.6) * hum(), p, 0.06)
+    for n, t, v in j.get("peaux", ()):
+        g.pose(g.t(b, t), g.son("peau", n, 0.4, 0.4), v * hum(), 0.3 + (n % 5) * 0.1, 0.3)
+    if fin:
+        for k, t in enumerate((2.5, 3.0, 3.25, 3.5, 3.75)):
+            g.pose(g.t(b, t), g.son("claire"), 0.2 + 0.06 * k, 0.5, 0.2)
+    style, notes = j["basse"]
+    for d, t, dur in notes:
+        g.pose(g.t(b, t), g.son("basse", root - 12 + deg[d], round(dur * beat, 4), style), 0.56, 0.5, 0)
+    if "accord" in j:
+        nom, ts, dur, o, v = j["accord"]
+        a = tuple(root + o + k for k in iv[:3])
+        for t in ts:
+            g.pose(g.t(b, t), g.son(nom, a, round(dur * beat, 4), True) if nom == "guitare" else g.son(nom, a, round(dur * beat, 4)), v * hum(), 0.3, 0.2)
+    if "nappe" in j:
+        g.pose(g.t(b), g.son("nappe", tuple(root + 12 + k for k in iv[:3]), round(beat * 3.7, 4), j["nappe"]), 0.9, 0.5, 0.5)
+    if "arpege" in j and (plein or theme != "A"):
+        nom, pas, motif, o, v = j["arpege"]
+        for k in range(int(4 / pas)):
+            g.pose(g.t(b, k * pas), g.son(nom, ech[motif[k % len(motif)]] + o - 12, 0.3), v * (1.2 if k % 4 == 0 else 1.0) * hum(), 0.3 + 0.4 * (k % 2), 0.3)
+    if "coup" in j and i % 2 == 1:
+        nom, ts, v = j["coup"][:3]
+        for t in ts:
+            g.pose(g.t(b, t), g.son(nom, root + j["coup"][3], 1.0) if len(j["coup"]) > 3 else g.son(nom), v, 0.6, 0.4)
+
 
 def _joue(g, off, notes, nom, vol, pan=0.5, trans=0, lie=0.9, salle=0.3):
     b = 0.0
@@ -326,8 +514,17 @@ def composer(nom):
         for bloc, theme in enumerate("ABACB"):
             off = tour * 40 + bloc * 8
             acc = accords(m["acc"][theme])
-            notes = chant(m["chant"][theme])
             plein = bloc >= 2
+            if "motifs" in m:
+                notes = chant_motifs(m, theme)
+                for i, (root, iv) in enumerate(acc):
+                    _section(g, m, off + i, i, root, iv, theme, plein)
+                # Une voix : instrument, force, côté, transposition, rôle (0 chant, 1 seconde voix, 2 chant à la reprise).
+                for nom_i, vol, pan, trans, role in m["voix"][theme]:
+                    if role != 2 or plein:
+                        _joue(g, off, _tierce(notes, acc) if role == 1 else notes, nom_i, vol, pan, trans, salle=0.35)
+                continue
+            notes = chant(m["chant"][theme])
             for i, (root, iv) in enumerate(acc):
                 _rythme(g, nom, off + i, i, root, iv, theme, plein)
             _melodie(g, nom, off, notes, acc, theme, bloc)

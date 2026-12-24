@@ -21,7 +21,8 @@ var _duck_tween: Tween
 ## Fondu de musique en cours : arrêté avant d'en lancer un autre, sinon l'ancien
 ## fondu finissait par couper la nouvelle musique (plus de musique après une mort / un menu).
 var _music_tween: Tween
-const MUSIC_TRACKS := ["titre", "combat", "boss", "course", "feerie", "feerie_boss", "affiche", "affiche_nuit", "affiche_boss", "sonara_1", "sonara_2", "sonara_3", "kart", "kart_bonbon", "kart_volcan", "kart_nuit"]
+const MUSIC_TRACKS := ["titre", "combat", "boss", "course", "feerie", "feerie_boss", "affiche", "affiche_nuit", "affiche_boss", "sonara_1", "sonara_2", "sonara_3", "kart", "kart_bonbon", "kart_volcan", "kart_nuit",
+	"kart_ferme", "kart_neige", "kart_jungle", "kart_canyon", "kart_ocean", "kart_foire", "kart_manoir", "kart_geant", "kart_lune", "kart_ciel"]
 var _music_cache := {}
 var music_on := true
 

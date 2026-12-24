@@ -138,8 +138,14 @@ sont sur la page **Releases → « dernier »** :
   - *Fuite* : le Silence avale la route derrière ; chaque note donne de l'élan. Record de distance.
   En VR Confort, pas de looping ni de vrille : l'horizon reste droit.
 - **Coupe des karts** (menu principal) : de vraies courses au sol, 3 tours, 8 pilotes originaux (chacun sa vitesse,
-  son départ et ses virages), 4 circuits (Plage des toboggans, Forêt des sucettes, Forge du volcan, Nuit des lanternes),
-  en course libre ou en **Grand Prix** (points 15-12-10-8-6-4-2-1 et podium).
+  son départ et ses virages), 14 circuits en trois coupes,
+  en course libre ou en **Grand Prix** (un par coupe : points 15-12-10-8-6-4-2-1, podium et record).
+  - *Coupe des jouets* : Plage des toboggans, Forêt des sucettes, Forge du volcan, Nuit des lanternes.
+  - *Coupe des explorateurs* (v28) : Ferme des tournesols, Banquise des pingouins (glace : volant plus lent, dérapage qui
+    charge plus vite), Jungle des totems, Canyon rouge, Récif du galion (au fond de la mer, sauts plus longs).
+  - *Coupe des rêves* (v28) : Fête foraine, Chambre du géant, Manoir des chuchotis, Base lunaire (très faible pesanteur),
+    Palais des nuages (route arc-en-ciel).
+  - Sur les circuits de la v28, des bêtes ou des objets traversent la route : les toucher fait partir en toupie.
   - Tourner : flèches / stick. **Déraper** : garder Espace (ou gâchette droite) en tournant ; plus on tient, plus le
     mini-turbo est fort (étincelles bleues, orange, roses). Freiner : bas. Objet : E / Y / gâchette gauche en VR.
   - Appuyer sur dérapage pendant le « 1 » : départ canon. Pendant un saut : figure et petit turbo à l'atterrissage.
@@ -217,6 +223,8 @@ scripts/feerie_monde.gd   paysage de Luméria : vallée, forêt, arches, châtea
 shaders/feerie*           peinture, contours, ciel, sol et pétales de Luméria
 scripts/affiche.gd        style d'Aéropolis : panneaux à l'aérographe, ennemis et Colosse Zénith (modèles faits en code)
 scripts/karts.gd          Coupe des karts : circuits, conduite, objets, rivaux, podium (hérite de race.gd)
+scripts/kart_pistes.gd    les 14 circuits et les trois coupes : tracés, couleurs, décors, musiques, particularités
+scripts/jouet_mondes.gd   modèles des circuits 5 à 14 : décors, arches, monuments, bêtes
 scripts/jouet.gd          modèles « jouet » des karts, pilotes et décors, faits en code
 scripts/kart_monde.gd     habillage des circuits : herbes, tribunes, public, fanions, monuments, traces de pneus
 scripts/kart_sons.gd      sons continus des karts : moteurs, dérapage, public
@@ -232,7 +240,8 @@ assets/models/*.glb       modèles générés par tools/blender/make_models.py
 scripts/audio.gd          son 3D, bus Musique/Effets/Interface, fondus de musique
 assets/sfx/*.wav          bruitages générés par tools/make_sfx.py
 assets/music/*.wav        musiques (titre, combat, boss, course, feerie, feerie_boss,
-                          affiche, affiche_nuit, affiche_boss, sonara_1 à 3, kart, kart_bonbon, kart_volcan, kart_nuit) générées par tools/make_music.py
+                          affiche, affiche_nuit, affiche_boss, sonara_1 à 3, kart, kart_bonbon, kart_volcan, kart_nuit, puis un morceau par circuit de la v28) générées par tools/make_music.py
+tools/kart_airs.py        partitions des dix musiques de la v28 (jouées par make_kart.py)
 tools/make_kart.py        musiques et bruitages des karts en pleine qualité (appelé par les deux autres)
 tools/audio_dsp.py        boîte à outils de synthèse (filtres, réverbération, supersaw)
 .github/workflows/        compilation automatique (.exe + .apk)
@@ -267,7 +276,7 @@ godot --fixed-fps 30 -- --capture=captures --shots=4,8 --prefix=jeu --wave=1 --s
 # Kraken : --wave=30   créatures : --wave=26
 # monde d'Élysion : --wave=25 (jour) ou --wave=31 (nuit)   plongée dans le trou noir : --wave=20 --wormhole-at=1
 # Luméria : --feerie --wave=1 (jour, 1 à 6) ou --wave=7 (nuit, 7 à 12)   Dragon-Lune : --feerie --wave=6
-# Karts : --kart=0 à 3   pilote : --pilote=0 à 7   menus : --menu=karts, kart_fin, kart_podium
+# Karts : --kart=0 à 13   pilote : --pilote=0 à 7   menus : --menu=karts, kart_fin, kart_podium
 # Sonara : --sonara=0 à 2 (Pulsation), 3 (Carrefours), 4 (Fuite)
 # Aéropolis : --affiche --wave=1 (jour, 1 à 6) ou --wave=7 (nuit, 7 à 12)   Colosse : --affiche --wave=6 --boss-hp=0.6
 # arme spéciale : --special=laser (bombe, drones, miroir) --special-at=5   écran de choix : --menu=arsenal

@@ -611,4 +611,4 @@ static func decor(nom: String) -> ArrayMesh:
 			return forme(r)
 		"nuage":
 			return forme([["boule", o, Vector3(1.8, 1.1, 1.3), Color("6B6F8F")], ["boule", Vector3(-0.8, -0.1, 0), Vector3(1.1, 0.8, 1.0), Color("7D82A5")], ["boule", Vector3(0.8, -0.1, 0), Vector3(1.1, 0.8, 1.0), Color("7D82A5")], ["cone", Vector3(0, -0.8, 0), Vector3(0.4, 0.9, 0.2), Color("FFE066"), Vector3(180, 0, 12)]])
-	return forme([["boite", o, Vector3.ONE, Color.MAGENTA]])
+	return JouetMondes.decor(nom)

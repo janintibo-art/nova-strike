@@ -1,7 +1,7 @@
 class_name Karts
 extends Race
 ## COUPE DES KARTS : de vraies courses au sol. On tourne le volant, on dérape pour gagner un mini-turbo,
-## on ramasse pièces et cadeaux, 8 pilotes, 4 circuits de jouets, en course libre ou en Grand Prix.
+## on ramasse pièces et cadeaux, 8 pilotes, 14 circuits (kart_pistes.gd), en course libre ou en Grand Prix.
 ## Hérite de Race pour s'insérer dans le jeu (pause, menus) ; piste, conduite et objets sont à part.
 ## Chaque kart vit dans le repère de la route : d (avancée), x (travers), cap (angle), h (hauteur en saut).
 
@@ -15,32 +15,7 @@ const PILOTES := [
 	{"nom": "BRAISE", "genre": "dragon", "c": Color("1FA7A0"), "c2": Color("FFB03A"), "tete": Color("38C9B8"), "vit": 1.015, "acc": 0.92, "man": 0.98, "mot": "fonce tout droit"},
 	{"nom": "MINUIT", "genre": "chat", "c": Color("34365C"), "c2": Color("FFE066"), "tete": Color("4B4E80"), "vit": 1.0, "acc": 1.08, "man": 0.98, "mot": "malin"},
 ]
-const PISTES := [
-	{"id": "kart_plage", "name": "PLAGE DES TOBOGGANS", "stars": 1, "track": "kart", "eau": -1.6, "eau_c": [Color("1FB6D9"), Color("C8F7FF"), 0.0],
-		"desc": "Palmiers, parasols et châteaux de sable : de larges virages pour apprendre à déraper.",
-		"sol": [Color("F5D58A"), Color("EBC271")], "route": Color("6C7086"), "vib": [Color("FF5A5F"), Color.WHITE],
-		"ciel": {"haut": Color("1F8FF0"), "bas": Color("BDEBFF"), "nuage": Color.WHITE, "astre": Color("FFF3B0"), "etoiles": 0.0},
-		"soleil": Color("FFF1D0"), "force": 1.25, "amb": Color("BFD8FF"), "decor": [["palmier", 90], ["parasol", 40], ["chateau", 9]],
-		"pts": [[0, 0, 0], [0, -130, 0], [35, -215, 3], [125, -235, 7], [185, -165, 6], [140, -85, 3], [185, -10, 1], [275, -15, 4], [325, 75, 9], [255, 165, 6], [140, 150, 2], [55, 175, 0], [0, 110, 0]]},
-	{"id": "kart_bonbon", "name": "FORÊT DES SUCETTES", "stars": 2, "track": "kart_bonbon", "eau": -1.6, "eau_c": [Color("FF9CCB"), Color("FFF0F8"), 0.0],
-		"desc": "Sucettes géantes, cônes glacés et rivière de sirop : des épingles qui s'enchaînent.",
-		"sol": [Color("A8E6B0"), Color("8FDBA0")], "route": Color("B58A6B"), "vib": [Color("E63950"), Color.WHITE],
-		"ciel": {"haut": Color("9C8CFF"), "bas": Color("FFD9EC"), "nuage": Color("FFF5FB"), "astre": Color("FFE9A8"), "etoiles": 0.0},
-		"soleil": Color("FFE9E0"), "force": 1.2, "amb": Color("E5CCFF"), "decor": [["sucette", 60], ["canne", 45], ["gomme", 45], ["glace", 12]],
-		"pts": [[0, 0, 0], [0, -150, 2], [-55, -235, 8], [-155, -235, 12], [-215, -160, 9], [-170, -80, 5], [-90, -40, 4], [-90, 40, 8], [-180, 60, 12], [-250, 130, 8], [-195, 215, 3], [-95, 190, 0], [-10, 205, 0], [50, 150, 0], [15, 75, 0]]},
-	{"id": "kart_volcan", "name": "FORGE DU VOLCAN", "stars": 3, "track": "kart_volcan", "eau": 0.8, "eau_c": [Color("FF5A1F"), Color("FFD23F"), 1.3],
-		"desc": "Engrenages, cheminées et lac de lave : ça monte, ça descend et ça saute.",
-		"sol": [Color("7A4B52"), Color("693F49")], "route": Color("4A4652"), "vib": [Color("FFB03A"), Color("3A2A34")],
-		"ciel": {"haut": Color("4A1B3D"), "bas": Color("FF8A4A"), "nuage": Color("7A3A4E"), "astre": Color("FFD98A"), "etoiles": 0.1},
-		"soleil": Color("FFC08A"), "force": 1.25, "amb": Color("E89A9A"), "decor": [["rocher", 80], ["cheminee", 16], ["engrenage", 26]],
-		"pts": [[0, 0, 4], [0, -130, 4], [60, -215, 10], [160, -200, 18], [175, -105, 22], [95, -55, 18], [120, 30, 12], [215, 40, 8], [300, -20, 10], [380, 40, 14], [350, 140, 10], [240, 150, 5], [160, 205, 3], [60, 190, 3], [5, 115, 4]]},
-	{"id": "kart_lanternes", "name": "NUIT DES LANTERNES", "stars": 4, "track": "kart_nuit", "eau": -1.6, "eau_c": [Color("1E3A7A"), Color("8FB8FF"), 0.15],
-		"desc": "Une forêt bleue sous la lune, des pagodes et des centaines de lanternes : la plus longue et la plus rapide.",
-		"sol": [Color("3E7FA0"), Color("36708F")], "route": Color("4C4A78"), "vib": [Color("FFD166"), Color("C8385A")],
-		"ciel": {"haut": Color("0B0E33"), "bas": Color("4B3F8F"), "nuage": Color("5A56A0"), "astre": Color("FFF7DD"), "etoiles": 1.0},
-		"soleil": Color("AFC4FF"), "force": 0.9, "amb": Color("8E8CE0"), "decor": [["sapin", 110], ["lanterne", 70], ["pagode", 10]],
-		"pts": [[0, 0, 0], [0, -120, 0], [-65, -195, 5], [-60, -290, 10], [35, -330, 14], [125, -285, 16], [130, -190, 12], [75, -115, 8], [125, -40, 5], [225, -60, 7], [300, -130, 12], [385, -90, 14], [390, 10, 9], [310, 75, 4], [200, 60, 1], [130, 115, 0], [45, 150, 0], [0, 85, 0]]},
-]
+const PISTES := KartPistes.PISTES
 const OBJETS := {
 	"fusee": {"name": "FUSÉE", "color": Color("FF8A3D")},
 	"fusees": {"name": "TROIS FUSÉES", "color": Color("FF8A3D")},
@@ -81,7 +56,7 @@ var bob := 0.0
 var auto := false
 ## Vue intérieure : on ne dessine pas la bulle autour de sa propre tête.
 var dedans := false
-## Grand Prix : manche de 0 à 3 (-1 = course libre), et points de chaque pilote.
+## Grand Prix : numéro de la manche (-1 = course libre), et points de chaque pilote.
 var manche := -1
 var _k := PackedFloat32Array()
 var _cadeaux: Array = []
@@ -91,11 +66,14 @@ var _tremplins: Array = []
 var _pieges: Array = []
 var _tirs: Array = []
 var _meteores: Array = []
+var _betes: Array = []
 var _mesh := {}
 var _rang_t := 0.0
 var _arrives := 0
 var _rng := RandomNumberGenerator.new()
 var _ev := {}
+var _glace := false
+var _pesanteur := 26.0
 var monde: KartMonde
 var sons: KartSons
 
@@ -106,6 +84,8 @@ func preparer(p_index: int, p_diff: int, pilote: int, p_manche: int) -> void:
 	manche = p_manche
 	def = PISTES[index]
 	style = "kart"
+	_glace = def.get("glace", false)
+	_pesanteur = def.get("gravite", 26.0)
 	_rng.seed = 40 + index
 	_tracer()
 	_route()
@@ -171,8 +151,8 @@ func _route() -> void:
 	m.set_shader_parameter("vib_b", c[1])
 	m.set_shader_parameter("bas", def["sol"][0])
 	m.set_shader_parameter("bas2", def["sol"][1])
-	m.set_shader_parameter("motif", float(index))
-	m.set_shader_parameter("lueur", 0.5 if index >= 2 else 0.0)
+	m.set_shader_parameter("motif", float(def["motif"]))
+	m.set_shader_parameter("lueur", def.get("lueur", 0.0))
 	# Une bande unique : route au milieu, bas-côtés, puis un bord qui plonge sous le terrain.
 	var prof := [Vector2(-25, -3), Vector2(-21, 0), Vector2(-9, 0), Vector2(9, 0), Vector2(21, 0), Vector2(25, -3)]
 	var v := PackedVector3Array()
@@ -244,6 +224,7 @@ func _terrain() -> void:
 	var nn := PackedVector3Array()
 	var ix := PackedInt32Array()
 	var fond: float = def["eau"]
+	var haut: float = def.get("relief", 26.0)
 	for z in _gn.y:
 		for x in _gn.x:
 			var g := z * _gn.x + x
@@ -252,7 +233,7 @@ func _terrain() -> void:
 			var wx := lo.x + x * MAILLE
 			var wz := lo.y + z * MAILLE
 			var bord := minf(minf(x, _gn.x - 1 - x), minf(z, _gn.y - 1 - z)) * MAILLE
-			var relief := bruit.get_noise_2d(wx, wz) * 26.0 + 3.0
+			var relief := bruit.get_noise_2d(wx, wz) * haut + 3.0
 			var h := lerpf(_gh[g] - (1.6 if d < 24.0 else 0.4), relief, w)
 			h = lerpf(fond - 6.0, h, smoothstep(0.0, 60.0, bord))
 			_gh[g] = h
@@ -278,9 +259,9 @@ func _terrain() -> void:
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	var sol := ShaderMaterial.new()
 	sol.shader = preload("res://shaders/kart_sol.gdshader")
-	sol.set_shader_parameter("style", float(index))
+	sol.set_shader_parameter("style", float(def["style"]))
 	sol.set_shader_parameter("niveau_eau", def["eau"])
-	sol.set_shader_parameter("roche", [Color("D9A868"), Color("C98A5E"), Color("4A2C38"), Color("3B4A86")][index])
+	sol.set_shader_parameter("roche", def["roche"])
 	Jouet.pose(self, am, sol, false)
 	var eau := PlaneMesh.new()
 	eau.size = Vector2(5000, 5000)
@@ -341,8 +322,8 @@ func _decor() -> void:
 				continue
 			poses.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * _rng.randf_range(0.85, 1.5)), p))
 		_multi(Jouet.decor(e[0]), poses)
-		if e[0] == "lanterne":
-			_multi(Jouet.decor("lanterne_feu"), poses, Jouet.mat_lueur(), false)
+		if e.size() > 2:
+			_multi(Jouet.decor(e[2]), poses, Jouet.mat_lueur(), false)
 	# Pneus à l'extérieur des virages serrés, lanternes ou parasols le long des lignes droites.
 	var pneus := []
 	var d := 0.0
@@ -414,6 +395,64 @@ func _objets() -> void:
 		var mi := Jouet.pose(self, rampe if i % 2 == 0 else fleche, null if i % 2 == 0 else Jouet.mat_lueur(), false)
 		mi.transform = _sur(libre[i], x, 0.0)
 		(_tremplins if i % 2 == 0 else _elans).append({"d": libre[i], "x": x})
+
+	_lacher(libre)
+
+
+## Bêtes et objets qui traversent la route sur les circuits 5 à 14 : loin du départ, des cadeaux et des tremplins.
+func _lacher(libre: Array) -> void:
+	if not def.has("betes"):
+		return
+	var b: Array = def["betes"]
+	var mesh := Jouet.decor(b[0])
+	var gene := libre.map(func(q): return q + 12.0)
+	for r in 5:
+		gene.append(length * (r + 0.6) / 5.0)
+	for i in b[1]:
+		var d: float = 130.0 + (length - 190.0) * (i + 0.5) / b[1]
+		for essai in 12:
+			var ici := d + essai * 7.0 * (1.0 if essai % 2 == 0 else -1.0)
+			if ici > 110.0 and ici < length - 50.0 and not gene.any(func(q): return absf(q - ici) < 24.0):
+				d = ici
+				break
+		_betes.append({"n": Jouet.pose(self, mesh), "d": d, "x": 0.0, "ph": i * 2.4, "w": 0.42 + 0.1 * (i % 3), "fuite": 0.0, "mode": b[2]})
+
+
+func _maj_betes(delta: float) -> void:
+	for e in _betes:
+		var a: float = bob * e["w"] + e["ph"]
+		e["x"] = sin(a) * 8.0
+		e["fuite"] = maxf(0.0, e["fuite"] - delta)
+		for k in karts:
+			if e["fuite"] <= 0.0 and k["h"] < 1.3 and absf(_ecart(k["d"], e["d"])) < 1.7 and absf(k["x"] - e["x"]) < 1.7:
+				# Elle s'envole en rouspétant et revient plus loin ; le kart part en toupie, sauf s'il est protégé.
+				e["fuite"] = 2.2
+				_toucher(k, null)
+		if absf(_ecart(e["d"], dist)) > 260.0:
+			continue
+		var n: Node3D = e["n"]
+		var sens := signf(cos(a))
+		var f: float = e["fuite"] / 2.2
+		var h := 0.0
+		var tourne := Basis(Vector3.UP, -sens * PI / 2.0 * minf(1.0, absf(cos(a)) * 5.0))
+		match e["mode"]:
+			"marche":
+				h = absf(sin(bob * 7.0 + e["ph"])) * 0.22
+				tourne *= Basis(Vector3.BACK, sin(bob * 7.0 + e["ph"]) * 0.1)
+			"roule":
+				tourne = Basis(Vector3.BACK, -e["x"])
+			"tourne":
+				tourne = Basis(Vector3.BACK, 0.16) * Basis(Vector3.UP, bob * 14.0)
+			"flotte":
+				h = 0.35 + 0.3 * sin(bob * 2.4 + e["ph"])
+		if f > 0.0:
+			h += sin(f * PI) * 5.0
+			tourne *= Basis(Vector3.UP, f * 22.0)
+		var t := _sur(e["d"], e["x"], h)
+		if e["mode"] == "roule":
+			# Le modèle est posé sur y = 0 : on le fait tourner autour de son centre.
+			t.origin += t.basis * (Vector3.UP - tourne * Vector3.UP)
+		n.transform = Transform3D(t.basis * tourne, t.origin)
 
 
 func _sur(d: float, x: float, h: float) -> Transform3D:
@@ -577,7 +616,7 @@ func _conduire(k: Dictionary, delta: float, braq: float, derape: bool, frein: bo
 	var v: float = k["v"]
 	v = minf(v + acc * (1.1 - v / vm) * delta, vm) if v < vm else move_toward(v, vm, (38.0 if herbe or frein or k["vrille"] > 0.0 else 14.0) * delta)
 	k["v"] = v
-	k["braq"] = lerpf(k["braq"], braq, clampf(delta * 9.0, 0.0, 1.0))
+	k["braq"] = lerpf(k["braq"], braq, clampf(delta * (4.5 if _glace else 9.0), 0.0, 1.0))
 	braq = k["braq"]
 	# Dérapage : on le lance en tournant, il serre le virage et charge un mini-turbo.
 	if derape and k["der"] == 0.0 and sol and absf(braq) > 0.25 and v > 20.0 and not herbe:
@@ -601,7 +640,7 @@ func _conduire(k: Dictionary, delta: float, braq: float, derape: bool, frein: bo
 		taux = s * (1.3 + 0.95 * braq * s) * p["man"]
 		if sol:
 			var avant := palier(k)
-			k["charge"] += delta * (0.75 + 0.75 * maxf(braq * s, 0.0))
+			k["charge"] += delta * (1.3 if _glace else 1.0) * (0.75 + 0.75 * maxf(braq * s, 0.0))
 			if k["moi"] and palier(k) > avant:
 				_ev["palier"] = palier(k)
 	if not sol:
@@ -624,7 +663,7 @@ func _conduire(k: Dictionary, delta: float, braq: float, derape: bool, frein: bo
 	k["d"] += dd
 	# Sauts.
 	if k["h"] > 0.0 or k["vh"] > 0.0:
-		k["vh"] -= 26.0 * delta
+		k["vh"] -= _pesanteur * delta
 		k["h"] += k["vh"] * delta
 		if k["h"] <= 0.0:
 			if k["moi"] and k["vh"] < -5.0:
@@ -866,6 +905,7 @@ func _toucher(k: Dictionary, par: Variant, vrille := true) -> bool:
 
 func _maj_objets(delta: float) -> void:
 	bob += delta
+	_maj_betes(delta)
 	for l in [_cadeaux, _pieces]:
 		for e in l:
 			if e["att"] > 0.0:
@@ -973,6 +1013,13 @@ func _ia(k: Dictionary, delta: float) -> void:
 		var a := wrapf(e["d"] - k["d"], -length / 2.0, length / 2.0)
 		if a > 0.0 and a < 28.0 and absf(e["x"] - k["x"]) < 3.0:
 			but = e["x"] + (4.5 if k["x"] >= e["x"] else -4.5)
+	for e in _betes:
+		var a := _ecart(e["d"], k["d"])
+		if a > 0.0 and a < 32.0:
+			# On vise le côté qu'elle vient de quitter.
+			var la := sin((bob + a / maxf(v, 12.0)) * float(e["w"]) + float(e["ph"])) * 8.0
+			if absf(la - but) < 3.4:
+				but = la + (4.2 if la < 0.0 else -4.2)
 	if k["obj"] == "":
 		for e in _cadeaux:
 			var a := wrapf(e["d"] - k["d"], -length / 2.0, length / 2.0)
@@ -981,7 +1028,7 @@ func _ia(k: Dictionary, delta: float) -> void:
 	but = clampf(but, -7.5, 7.5)
 	var cap := clampf((but - k["x"]) / 15.0, -0.5, 0.5)
 	var man: float = PILOTES[k["p"]]["man"]
-	var voulu: float = k1 * v + (cap - k["cap"]) * 3.2
+	var voulu: float = k1 * v / clampf(1.0 - k["x"] * k1, 0.6, 1.5) + (cap - k["cap"]) * 3.2
 	var der: bool = k["der"] != 0.0
 	if der:
 		# En dérapage : on le tient tant que le virage dure, puis on relâche le mini-turbo.
@@ -989,7 +1036,8 @@ func _ia(k: Dictionary, delta: float) -> void:
 		var b := clampf((voulu * s / man - 1.3) / 0.95, -1.0, 1.0) * s
 		_conduire(k, delta, b, k2 * s > 0.009 and voulu * s > 0.2, false)
 	else:
-		var lance: bool = absf(k1) > 0.013 and absf(k2) > 0.012 and signf(k1) == signf(k2) and k["niv"] > 0.93
+		var lance: bool = absf(k1) > 0.013 and absf(k2) > 0.012 and signf(k1) == signf(k2) and k["niv"] > 0.93 \
+			and v > 20.0 and k["h"] <= 0.0 and k["x"] * signf(k1) < 5.0 and absf(k["x"]) < ROUTE and k["cap"] * signf(k1) < 0.3
 		_conduire(k, delta, signf(k1) if lance else clampf(voulu / (VOLANT * man), -1.0, 1.0), lance, absf(voulu) > 2.1)
 	if k["obj"] != "":
 		k["obj_t"] -= delta
