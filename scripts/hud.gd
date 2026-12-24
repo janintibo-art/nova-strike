@@ -147,6 +147,13 @@ func _make_race(root: Control) -> void:
 	_race_item = _label(_race, 40, Color(1, 1, 1))
 	_place(_race_item, Vector4(0.5, 0, 0.5, 0), Vector4(-500, 24, 500, 80))
 	_race_item.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Petit plan du circuit (karts).
+	_carte = Control.new()
+	_place(_carte, Vector4(1, 0, 1, 0), Vector4(-300, 190, -40, 450))
+	_carte.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_carte.visible = false
+	_carte.draw.connect(_dessine_carte)
+	_race.add_child(_carte)
 
 
 func show_race(on: bool, combat: bool = false) -> void:
@@ -156,6 +163,10 @@ func show_race(on: bool, combat: bool = false) -> void:
 	_race_item.text = ""
 	var touch := DisplayServer.is_touchscreen_available() and OS.has_feature("mobile")
 	super_button.visible = touch and not on
+	super_button.text = "SUPER"
+	super_button.mouse_filter = Control.MOUSE_FILTER_STOP
+	special_button.mouse_filter = Control.MOUSE_FILTER_STOP
+	_carte.visible = false
 	special_button.visible = touch and (not on or combat)
 	special_button.text = "OBJET" if on and combat else "SPÉCIAL"
 
@@ -191,6 +202,52 @@ func update_race(pos: int, total: int, lap: int, laps: int, time: float, best: f
 		var touch := DisplayServer.is_touchscreen_available() and OS.has_feature("mobile")
 		_race_turbo_label.text = "TURBO  " + ("(automatique au doigt)" if touch else "[Espace / gâchette]")
 		_race_turbo_label.modulate = Color(1, 1, 1)
+
+
+var _carte: Control
+var _carte_ligne := PackedVector2Array()
+var _carte_t := Transform2D()
+var _carte_karts: Array = []
+
+
+## Karts : boutons DÉRAPE et OBJET au doigt (lus directement dans game.gd, pour jouer à deux pouces), et plan du circuit.
+func show_kart(plan: PackedVector3Array) -> void:
+	show_race(true, true)
+	super_button.text = "DÉRAPE"
+	super_button.visible = special_button.visible
+	super_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	special_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var r := Rect2(plan[0].x, plan[0].z, 0, 0)
+	for p in plan:
+		r = r.expand(Vector2(p.x, p.z))
+	var e := 250.0 / maxf(r.size.x, r.size.y)
+	_carte_t = Transform2D(0.0, Vector2(e, e), 0.0, Vector2(255, 5) - Vector2(r.end.x, r.position.y) * e)
+	_carte_ligne.clear()
+	for i in range(0, plan.size(), 4):
+		_carte_ligne.append(_carte_t * Vector2(plan[i].x, plan[i].z))
+	_carte_ligne.append(_carte_ligne[0])
+	_carte.visible = true
+
+
+func _dessine_carte() -> void:
+	if _carte_ligne.size() < 3:
+		return
+	_carte.draw_polyline(_carte_ligne, Color(0, 0, 0, 0.45), 13.0, true)
+	_carte.draw_polyline(_carte_ligne, Color(1, 1, 1, 0.85), 7.0, true)
+	for k in _carte_karts:
+		var p: Vector2 = _carte_t * k[0]
+		_carte.draw_circle(p, 12.0 if k[2] else 8.0, Color.WHITE if k[2] else Color(0, 0, 0, 0.6))
+		_carte.draw_circle(p, 9.0 if k[2] else 6.5, k[1])
+
+
+func update_kart(t: Dictionary) -> void:
+	update_race(t["place"], t["total"], t["tour"], t["tours"], t["temps"], t["best"], t["kmh"], t["charge"], false, t["attente"])
+	_race_turbo_label.text = t["jauge"]
+	_race_turbo_label.modulate = t["jauge_c"]
+	_race_item.text = t["objet"]
+	_race_item.modulate = t["objet_c"]
+	_carte_karts = t["carte"]
+	_carte.queue_redraw()
 
 
 ## Sonara : score, série, énergie (mêmes emplacements que la course).

@@ -21,7 +21,7 @@ var _duck_tween: Tween
 ## Fondu de musique en cours : arrêté avant d'en lancer un autre, sinon l'ancien
 ## fondu finissait par couper la nouvelle musique (plus de musique après une mort / un menu).
 var _music_tween: Tween
-const MUSIC_TRACKS := ["titre", "combat", "boss", "course", "feerie", "feerie_boss", "affiche", "affiche_nuit", "affiche_boss", "sonara_1", "sonara_2", "sonara_3"]
+const MUSIC_TRACKS := ["titre", "combat", "boss", "course", "feerie", "feerie_boss", "affiche", "affiche_nuit", "affiche_boss", "sonara_1", "sonara_2", "sonara_3", "kart", "kart_nuit"]
 var _music_cache := {}
 var music_on := true
 

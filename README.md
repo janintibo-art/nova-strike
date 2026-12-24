@@ -64,7 +64,7 @@ sont sur la page **Releases → « dernier »** :
 
 ## Menus
 
-- **Menu principal** : jouer, Luméria (planète féerique), Aéropolis (cité-affiche), Sonara (monde-musique), course, options, meilleurs scores, quitter.
+- **Menu principal** : jouer, Luméria (planète féerique), Aéropolis (cité-affiche), Sonara (monde-musique), Coupe des karts, course, options, meilleurs scores, quitter.
 - **Options** (gardées entre deux parties) : volume de la musique, volume des effets,
   difficulté (facile / normal / difficile), secousses de l'écran.
 - **Graphismes** (dans Options) : BAS (petites machines), NORMAL, HAUT (occlusion ambiante,
@@ -137,6 +137,16 @@ sont sur la page **Releases → « dernier »** :
   - *Carrefours* : six embranchements, une porte calme ou une porte risquée (points x2 ou x3), trois arrivées.
   - *Fuite* : le Silence avale la route derrière ; chaque note donne de l'élan. Record de distance.
   En VR Confort, pas de looping ni de vrille : l'horizon reste droit.
+- **Coupe des karts** (menu principal) : de vraies courses au sol, 3 tours, 8 pilotes originaux (chacun sa vitesse,
+  son départ et ses virages), 4 circuits (Plage des toboggans, Forêt des sucettes, Forge du volcan, Nuit des lanternes),
+  en course libre ou en **Grand Prix** (points 15-12-10-8-6-4-2-1 et podium).
+  - Tourner : flèches / stick. **Déraper** : garder Espace (ou gâchette droite) en tournant ; plus on tient, plus le
+    mini-turbo est fort (étincelles bleues, orange, roses). Freiner : bas. Objet : E / Y / gâchette gauche en VR.
+  - Appuyer sur dérapage pendant le « 1 » : départ canon. Pendant un saut : figure et petit turbo à l'atterrissage.
+  - Pièces (10 maximum, un peu plus de vitesse) et cadeaux : fusées, gelée collante, ballon rebond, abeille curieuse,
+    bulle, nuage grondeur, comète. Plus on est loin derrière, plus l'objet est fort.
+  - VR : avec PILOTAGE VR = MAIN, on tient les deux manettes comme un volant. L'horizon reste toujours droit.
+  - Téléphone : le pouce gauche glisse pour tourner, boutons DÉRAPE et OBJET à droite.
 - **Crédits et boutique** : les ennemis lâchent des cristaux dorés qui filent vers le vaisseau.
   Après chaque boss, la boutique propose arme +1, cadence de tir, options latérales,
   blindage, réparation, vie supplémentaire et super tir chargé
@@ -200,6 +210,9 @@ scripts/feerie.gd         style de Luméria : peinture, encre, créatures et Dra
 scripts/feerie_monde.gd   paysage de Luméria : vallée, forêt, arches, châteaux, pétales et lucioles
 shaders/feerie*           peinture, contours, ciel, sol et pétales de Luméria
 scripts/affiche.gd        style d'Aéropolis : panneaux à l'aérographe, ennemis et Colosse Zénith (modèles faits en code)
+scripts/karts.gd          Coupe des karts : circuits, conduite, objets, rivaux, podium (hérite de race.gd)
+scripts/jouet.gd          modèles « jouet » des karts, pilotes et décors, faits en code
+shaders/kart_*            route, ciel et eau des circuits de karts
 scripts/sonara.gd         Sonara : route sans fin, notes, gongs, carrefours et fuite (hérite de race.gd)
 scripts/partitions.gd     mélodies de Sonara, écrites par « python tools/make_music.py partitions »
 shaders/sonara_*          traits de lumière, égaliseurs, portes et ciel de Sonara
@@ -211,7 +224,7 @@ assets/models/*.glb       modèles générés par tools/blender/make_models.py
 scripts/audio.gd          son 3D, bus Musique/Effets/Interface, fondus de musique
 assets/sfx/*.wav          bruitages générés par tools/make_sfx.py
 assets/music/*.wav        musiques (titre, combat, boss, course, feerie, feerie_boss,
-                          affiche, affiche_nuit, affiche_boss, sonara_1 à 3) générées par tools/make_music.py
+                          affiche, affiche_nuit, affiche_boss, sonara_1 à 3, kart, kart_nuit) générées par tools/make_music.py
 tools/audio_dsp.py        boîte à outils de synthèse (filtres, réverbération, supersaw)
 .github/workflows/        compilation automatique (.exe + .apk)
 ```
@@ -245,6 +258,7 @@ godot --fixed-fps 30 -- --capture=captures --shots=4,8 --prefix=jeu --wave=1 --s
 # Kraken : --wave=30   créatures : --wave=26
 # monde d'Élysion : --wave=25 (jour) ou --wave=31 (nuit)   plongée dans le trou noir : --wave=20 --wormhole-at=1
 # Luméria : --feerie --wave=1 (jour, 1 à 6) ou --wave=7 (nuit, 7 à 12)   Dragon-Lune : --feerie --wave=6
+# Karts : --kart=0 à 3   pilote : --pilote=0 à 7   menus : --menu=karts, kart_fin, kart_podium
 # Sonara : --sonara=0 à 2 (Pulsation), 3 (Carrefours), 4 (Fuite)
 # Aéropolis : --affiche --wave=1 (jour, 1 à 6) ou --wave=7 (nuit, 7 à 12)   Colosse : --affiche --wave=6 --boss-hp=0.6
 # arme spéciale : --special=laser (bombe, drones, miroir) --special-at=5   écran de choix : --menu=arsenal

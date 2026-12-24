@@ -862,6 +862,44 @@ func set_sonara(on: bool) -> void:
 		p.visible = false
 
 
+## KARTS : ciel de jouet, soleil franc, couleurs vives. {} remet le décor de l'espace.
+var _kart_ciel: ShaderMaterial
+var _kart := false
+
+
+func set_kart(d: Dictionary) -> void:
+	if d.is_empty():
+		if _kart:
+			_kart = false
+			_env.ambient_light_energy = 0.55
+			_sun.directional_shadow_max_distance = 80.0 if quality < 3 else 140.0
+			_fill.visible = true
+			apply_sector(0)
+		return
+	_kart = true
+	if _kart_ciel == null:
+		_kart_ciel = ShaderMaterial.new()
+		_kart_ciel.shader = preload("res://shaders/kart_ciel.gdshader")
+	for c in d["ciel"]:
+		_kart_ciel.set_shader_parameter(c, d["ciel"][c])
+	var dir := Vector3(-0.45, 0.62, -0.6)
+	_kart_ciel.set_shader_parameter("dir_astre", dir)
+	_env.sky.sky_material = _kart_ciel
+	_env.fog_enabled = false
+	_env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	_env.adjustment_saturation = 1.08
+	_env.adjustment_contrast = 1.0
+	_env.ambient_light_color = d["amb"]
+	_env.ambient_light_energy = 0.6
+	_sun.light_color = d["soleil"]
+	_sun.light_energy = d["force"]
+	_sun.look_at_from_position(Vector3.ZERO, -dir, Vector3.UP)
+	_sun.directional_shadow_max_distance = 110.0 if quality < 3 else 140.0
+	_fill.visible = false
+	for p in planets:
+		p.visible = false
+
+
 func sonara_pouls(p: float, t: float, s: float) -> void:
 	if _son_ciel != null:
 		_son_ciel.set_shader_parameter("pouls", p)
@@ -900,3 +938,5 @@ func apply_quality(q: int, vr: bool = false) -> void:
 			r.queue_free()
 		_rocks.clear()
 		_make_background_rocks(int(SECTORS[sector]["rocks"] * ROCKS_MULT[q]))
+		for r in _rocks:
+			r.visible = not racing

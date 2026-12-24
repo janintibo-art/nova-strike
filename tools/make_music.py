@@ -2,7 +2,7 @@
 
 Utilisation : python tools/make_music.py
 Produit assets/music/titre.wav, combat.wav, boss.wav, course.wav, feerie.wav, feerie_boss.wav,
-affiche.wav, affiche_nuit.wav, affiche_boss.wav et sonara_1 à 3.wav (stéréo 44,1 kHz, boucles sans coupure).
+affiche.wav, affiche_nuit.wav, affiche_boss.wav, sonara_1 à 3.wav, kart.wav et kart_nuit.wav (stéréo 44,1 kHz, boucles sans coupure).
 
 Comme un « tracker » de l'époque : quatre voix (batterie, basse, accords en arpèges
 rapides, mélodie en onde carrée), panoramique gauche/droite marqué, son 8 bits
@@ -912,6 +912,116 @@ def compose_sonara(tr, off, nom):
         tr.chante(tr.t(off) + t * tr.beat, note, dur * tr.beat * 0.92)
 
 
+# ------------------------------------------------------------------ karts : fanfare de fête foraine, ska et marimba
+class Fanfare(Tracker):
+    """Basse qui rebondit, orgue à contretemps, marimba, trompettes et sifflet : la bonne humeur d'une fête foraine."""
+
+    def orgue(self, time, notes, dur, g=1.0):
+        m = int(dur * RATE)
+        s = sum(osc("sine", float(midi(n)) * k, m) * a for n in notes for k, a in ((1, 1.0), (2, 0.6), (3, 0.35), (4, 0.2)))
+        add_at(self.arp, time, s * env_adsr(m, 0.004, 0.03, 0.8, 0.03) * 0.045 * g)
+
+    def marimba(self, time, note, g=1.0):
+        m = int(0.4 * RATE)
+        f = float(midi(note))
+        s = osc("sine", f, m) * env_exp(m, 9) + osc("sine", f * 3.9, m) * env_exp(m, 28) * 0.35 + osc("sine", f * 9.2, m) * env_exp(m, 60) * 0.12
+        add_at(self.lead2, time, s * 0.2 * g)
+
+    def cuivre(self, time, note, dur, g=1.0):
+        m = int(max(dur, 0.1) * RATE)
+        tt = np.arange(m) / RATE
+        f = float(midi(note)) * (1 - 0.03 * np.exp(-tt * 40)) * (1 + 0.006 * np.sin(2 * np.pi * 5.8 * tt) * np.clip((tt - 0.18) * 5, 0, 1))
+        s = osc("saw", f, m) + osc("saw", f * 1.004, m) * 0.7
+        s = filt(s, "lp", 900 + 3200 * np.clip(tt * 25, 0, 1) * np.exp(-tt * 2.5), 1.2)
+        add_at(self.lead, time, s * env_adsr(m, 0.012, 0.08, 0.75, min(0.05, dur / 3)) * 0.17 * g)
+
+    def sifflet(self, time, note, dur, g=1.0):
+        m = int(max(dur, 0.1) * RATE)
+        tt = np.arange(m) / RATE
+        f = float(midi(note)) * (1 + 0.009 * np.sin(2 * np.pi * 6 * tt) * np.clip((tt - 0.1) * 6, 0, 1))
+        add_at(self.fx, time, (osc("sine", f, m) + filt(noise(m), "bp", float(midi(note)), 4.0) * 0.1) * env_adsr(m, 0.02, 0.05, 0.85, 0.05) * 0.16 * g)
+
+    def rebond(self, time, note, dur, g=1.0):
+        m = int(dur * RATE)
+        tt = np.arange(m) / RATE
+        f = float(midi(note))
+        s = osc("sine", f, m) + filt(osc("saw", f, m), "lp", 250 + 1500 * np.exp(-tt * 20), 1.5) * 0.6
+        add_at(self.bass, time, s * env_adsr(m, 0.003, 0.06, 0.6, 0.03) * 0.42 * g)
+
+    def render(self, verb=0.1):
+        echo = delay(self.lead, self.beat * 0.75, 0.2, 0.25)
+        centre = self.drums * 0.72 + self.bass
+        left = centre + self.arp * 1.0 + self.lead2 * 0.5 + echo * 0.8 + self.fx * 0.9
+        right = centre + self.arp * 0.6 + self.lead2 * 1.0 + echo * 0.8 + self.fx * 0.7
+        left, right = reverb(left, verb, 0.8, 6000), reverb(right, verb, 0.86, 6000)
+        n = int(self.length * RATE)
+        return drive(left[n:2 * n], 1.2), drive(right[n:2 * n], 1.2)
+
+
+# Plage et bonbons : ré majeur, 156 BPM. Deux thèmes de huit mesures.
+KART_ACC = [(50, MAJ), (59, MIN), (55, MAJ), (57, MAJ), (50, MAJ), (54, MIN), (55, MAJ), (57, MAJ),
+            (55, MAJ), (57, MAJ), (54, MIN), (59, MIN), (52, MIN), (57, MAJ), (50, MAJ), (57, MAJ)]
+KART_A = [(74, .5), (78, .5), (None, .5), (81, 1), (78, .5), (81, 1), (83, 1.5), (81, .5), (78, 1), (74, 1),
+          (79, .5), (83, .5), (None, .5), (86, 1), (83, .5), (79, 1), (81, 1), (85, .5), (83, .5), (81, 2),
+          (78, .5), (81, .5), (None, .5), (86, 1), (81, .5), (78, 1), (85, 1.5), (81, .5), (78, 1), (76, 1),
+          (74, .5), (76, .5), (79, 1), (83, 1), (81, 1), (79, .5), (78, .5), (76, 1), (73, 2)]
+KART_B = [(86, 1.5), (83, .5), (79, 1), (83, 1), (85, 1.5), (81, .5), (76, 1), (81, 1),
+          (81, .5), (85, .5), (81, .5), (78, .5), (81, 2), (83, .5), (86, .5), (83, .5), (78, .5), (83, 2),
+          (79, 1), (83, 1), (88, 1), (86, 1), (85, .5), (83, .5), (81, 1), (79, 1), (76, 1),
+          (78, .5), (79, .5), (81, .5), (83, .5), (86, 2), (85, .5), (83, .5), (81, .5), (79, .5), (76, 1), (73, 1)]
+# Volcan et lanternes : si mineur, 166 BPM, plus nerveux.
+NUIT_ACC = [(59, MIN), (59, MIN), (55, MAJ), (57, MAJ), (59, MIN), (52, MIN), (54, MAJ), (54, MAJ),
+            (55, MAJ), (57, MAJ), (59, MIN), (59, MIN), (52, MIN), (55, MAJ), (54, MAJ), (54, MAJ)]
+NUIT_A = [(71, .5), (74, .5), (78, 1), (76, .5), (74, .5), (76, 1), (78, 1.5), (74, .5), (71, 2),
+          (79, .5), (78, .5), (74, 1), (79, .5), (81, .5), (83, 1), (81, 1.5), (79, .5), (76, 2),
+          (78, .5), (83, .5), (81, .5), (78, .5), (74, 1), (76, 1), (79, 1), (76, .5), (71, .5), (76, 2),
+          (78, .5), (82, .5), (85, 1), (82, .5), (78, .5), (76, 1), (78, 3), (None, 1)]
+NUIT_B = [(86, 1), (83, .5), (79, .5), (83, 1), (86, 1), (85, 1), (81, .5), (76, .5), (81, 1), (85, 1),
+          (83, .5), (85, .5), (86, 1), (90, 1), (86, 1), (85, .5), (83, .5), (78, 1), (83, 2),
+          (88, 1), (86, .5), (83, .5), (79, 1), (83, 1), (86, .5), (83, .5), (79, .5), (74, .5), (79, 2),
+          (78, 1), (82, 1), (85, 1), (88, 1), (90, 2), (85, .5), (82, .5), (78, 1)]
+
+
+def compose_kart(tr, off, nuit):
+    acc, th_a, th_b = (NUIT_ACC, NUIT_A, NUIT_B) if nuit else (KART_ACC, KART_A, KART_B)
+    for bar in range(32):
+        b = off + bar
+        root, q = acc[bar % 16]
+        fort = bar >= 8
+        for t in range(4):
+            tr.kick(tr.t(b, t * 4), 0.75 if fort or t % 2 == 0 else 0.0)
+            if t % 2 == 1:
+                tr.snare(tr.t(b, t * 4), 0.7)
+            tr.hat(tr.t(b, t * 4), 0.4)
+            tr.hat(tr.t(b, t * 4 + 2), 0.9, long_=t == 3)
+            tr.orgue(tr.t(b, t * 4 + 2), [root + 12 + i for i in q], tr.step * 1.4, 1.1 if fort else 0.8)
+            tr.rebond(tr.t(b, t * 4), root - 12 + (0, 7, 12, 7)[t], tr.beat * 0.7)
+            if nuit or t == 3:
+                tr.rebond(tr.t(b, t * 4 + 2), root - 12 + (0, 12, 7, 10 if q == MIN else 9)[t], tr.beat * 0.4, 0.8)
+        for i in range(8 if fort else 4):
+            iv = (q + (12, 7, 12, q[1], 0, 7))[i % 8] if fort else (q + (12,))[i]
+            tr.marimba(tr.t(b, i * (2 if fort else 4)), root + 24 + iv, 0.55)
+        if bar % 8 == 7:
+            tr.fill(b)
+        if bar % 8 == 0:
+            tr.crash(tr.t(b), 0.6)
+
+    def joue(fn, bar, notes, g=1.0, trans=0):
+        beat = 0.0
+        for note, d in notes:
+            if note is not None:
+                fn(tr.t(off + bar) + beat * tr.beat, note + trans, d * tr.beat * 0.85, g)
+            beat += d
+        assert abs(beat - 32) < 1e-6, (bar, beat)
+
+    joue(tr.sifflet, 0, th_a)
+    joue(tr.cuivre, 8, th_b, 0.9)
+    joue(tr.cuivre, 16, th_a, 1.0)
+    joue(tr.sifflet, 16, th_a, 0.5, 12)
+    joue(tr.cuivre, 24, th_b, 1.0)
+    joue(tr.cuivre, 24, th_b, 0.4, -12)
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["partitions"]:
         ecrire_partitions()
@@ -955,5 +1065,13 @@ if __name__ == "__main__":
         on = Onde(SONARA[name]["bpm"], 32)
         twice(on, lambda tr, off: compose_sonara(tr, off, name))
         left, right = on.render()
+        save_wav(os.path.join(OUT, name + ".wav"), left, right, 0.88)
+        print("musique", name, "%.1f s" % (len(left) / RATE))
+    for name, bpm, nuit in (("kart", 156, False), ("kart_nuit", 166, True)):
+        if choix and name not in choix:
+            continue
+        fa = Fanfare(bpm, 32)
+        twice(fa, lambda tr, off: compose_kart(tr, off, nuit))
+        left, right = fa.render()
         save_wav(os.path.join(OUT, name + ".wav"), left, right, 0.88)
         print("musique", name, "%.1f s" % (len(left) / RATE))

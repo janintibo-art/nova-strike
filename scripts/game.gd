@@ -132,6 +132,7 @@ var _race_rumble := 0.0
 var _capture_race := -1
 var _capture_sonara := -1
 var _capture_race_skip := 0.0
+var _capture_kart := -1
 var _race_item_request := false
 var _race_item_held := true
 var _capture_item_t := 0.0
@@ -195,6 +196,8 @@ func _ready() -> void:
 		_capture_menus()
 	elif capture_dir != "" and _capture_sonara >= 0:
 		start_sonara(_capture_sonara)
+	elif capture_dir != "" and _capture_kart >= 0:
+		start_kart(_capture_kart)
 	elif capture_dir != "" and _capture_race >= 0:
 		start_race(_capture_race)
 	elif capture_dir != "":
@@ -338,6 +341,10 @@ func _parse_args() -> void:
 			_capture_shop_at = float(arg.substr(10))
 		elif arg.begins_with("--race="):
 			_capture_race = int(arg.substr(7))
+		elif arg.begins_with("--kart="):
+			_capture_kart = int(arg.substr(7))
+		elif arg.begins_with("--pilote="):
+			menus.kart_pilote = clampi(int(arg.substr(9)), 0, Karts.PILOTES.size() - 1)
 		elif arg.begins_with("--sonara="):
 			_capture_sonara = int(arg.substr(9))
 		elif arg.begins_with("--race-skip="):
@@ -889,6 +896,8 @@ func abandon() -> void:
 	if state == "race":
 		if race is Sonara:
 			open_sonara_select()
+		elif race is Karts:
+			open_kart_select()
 		else:
 			open_race_select()
 		return
@@ -1734,6 +1743,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			toggle_view()
 		elif event.is_action_pressed("special"):
 			_race_item_request = true
+		elif race is Karts and (event is InputEventScreenTouch or event is InputEventScreenDrag):
+			_kart_doigt(event)
 		elif event is InputEventScreenTouch:
 			_touch_active = event.pressed
 			_touch_target = event.position
@@ -2216,6 +2227,19 @@ func _capture_menus() -> void:
 			menus.refresh()
 		"sonara":
 			open_sonara_select()
+		"karts":
+			open_kart_select()
+		"kart_fin", "kart_podium":
+			start_grand_prix()
+			for m in Karts.PISTES.size():
+				kart_manches.append(range(Karts.PILOTES.size()))
+			kart_manche = 3
+			race.phase = "finished"
+			race.place = 1
+			if _capture_menu == "kart_podium":
+				podium_kart()
+			else:
+				menus.open("kart_fin")
 		"titre":
 			menus.sel = 1
 			menus.refresh()
@@ -2476,6 +2500,346 @@ func open_sonara_select() -> void:
 
 var sonara_index := 0
 
+# ------------------------------------------------------------------ coupe des karts
+var kart_index := 0
+## Manche du Grand Prix (0 à 3), -1 en course libre.
+var kart_manche := -1
+## Ordre d'arrivée (numéros de pilotes) : de chaque manche, et de la dernière course.
+var kart_manches: Array = []
+var kart_arrivee: Array = []
+var _kart_doigts := {}
+var _kart_vol := 0.0
+var _kart_cap := 0.0
+var _kart_podium := Transform3D()
+var _kart_objet_held := true
+
+
+func open_kart_select() -> void:
+	if race != null:
+		_end_race()
+		show_title()
+	menus.open("karts")
+	menus.sel = 0 if kart_manche >= 0 else kart_index + 2
+	menus.refresh()
+
+
+func start_grand_prix() -> void:
+	kart_manches.clear()
+	start_kart(0, 0)
+
+
+func start_kart(index: int, manche: int = -1) -> void:
+	_vider_scene()
+	kart_index = index
+	kart_manche = manche
+	if manche >= 0:
+		# Recommencer une manche efface son résultat : les points ne comptent jamais deux fois.
+		kart_manches.resize(mini(kart_manches.size(), manche))
+	hud.show_stats(false)
+	env.apply_sector(0)
+	env.set_warp(0.0)
+	env.set_race(true)
+	env.set_kart(Karts.PISTES[index])
+	var k := Karts.new()
+	k.game = self
+	race = k
+	add_child(k)
+	k.preparer(index, menus.difficulty, menus.kart_pilote, manche)
+	k.auto = capture_dir != ""
+	hud.show_kart(k._pos)
+	_entrer_piste()
+	player.visible = false
+	_kart_cap = 0.0
+	if _capture_race_skip > 0.0:
+		k.phase = "race"
+		for q in k.karts:
+			q["d"] += _capture_race_skip
+			q["v"] = 35.0
+	hud.message(Karts.PISTES[index]["name"], ("GRAND PRIX  %d / 4" % (manche + 1)) if manche >= 0 else "%d tours, 8 pilotes" % Karts.TOURS, 2.2)
+	audio.music(Karts.PISTES[index]["track"], 0.8)
+	audio.play_ui("wave_start", -4.0, 1.2)
+
+
+func kart_points() -> Dictionary:
+	var pts := {}
+	for i in Karts.PILOTES.size():
+		pts[i] = 0
+	for m in kart_manches:
+		for i in m.size():
+			pts[m[i]] += Karts.POINTS[i]
+	return pts
+
+
+## Classement général ; à égalité, le meilleur de la dernière manche passe devant.
+func kart_general() -> Array:
+	var pts := kart_points()
+	var fin: Array = kart_manches[-1] if not kart_manches.is_empty() else range(Karts.PILOTES.size())
+	var r := fin.duplicate()
+	r.sort_custom(func(a, b): return pts[a] > pts[b] or (pts[a] == pts[b] and fin.find(a) < fin.find(b)))
+	return r
+
+
+func podium_kart() -> void:
+	menus.close()
+	var ordre := kart_general()
+	_kart_podium = (race as Karts).podium(ordre)
+	var pl := ordre.find(menus.kart_pilote) + 1
+	if capture_dir == "":
+		menus.add_race_result("kart_gp", 0.0, pl, 0.0)
+	hud.show_race(false)
+	hud.message("PODIUM", "1. %s   2. %s   3. %s" % [Karts.PILOTES[ordre[0]]["nom"], Karts.PILOTES[ordre[1]]["nom"], Karts.PILOTES[ordre[2]]["nom"]], 4.5)
+	audio.play_ui("victoire")
+	_kart_menu_dans(5.0, "kart_podium")
+
+
+## Ouvre un menu un peu plus tard, si on est toujours dans la même course.
+func _kart_menu_dans(t: float, id: String) -> void:
+	var qui := race.get_instance_id()
+	get_tree().create_timer(t, false).timeout.connect(func():
+		if race != null and race.get_instance_id() == qui and state == "race" and menus.current == "":
+			menus.open(id))
+
+
+## Au doigt : le pouce gauche tourne (en glissant), le droit tient DÉRAPE ou touche OBJET.
+func _kart_doigt(e: InputEvent) -> void:
+	if e is InputEventScreenDrag:
+		if _kart_doigts.has(e.index):
+			_kart_doigts[e.index]["x"] = e.position.x
+		return
+	if not e.pressed:
+		_kart_doigts.erase(e.index)
+		return
+	var role := "volant"
+	if hud.super_button.visible and hud.super_button.get_global_rect().grow(30).has_point(e.position):
+		role = "derape"
+	elif hud.special_button.visible and hud.special_button.get_global_rect().grow(20).has_point(e.position):
+		role = "objet"
+		_race_item_request = true
+	_kart_doigts[e.index] = {"role": role, "x0": e.position.x, "x": e.position.x}
+
+
+func _update_kart(k: Karts, delta: float) -> void:
+	var braq := 0.0
+	var derape := false
+	var frein := false
+	if xr_active:
+		var menu_now := _xr_menu_pressed()
+		if menu_now and not _xr_menu_held and k.phase in ["race", "countdown"]:
+			pause()
+		_xr_menu_held = menu_now
+	if k.phase == "podium":
+		_kart_podium_vue(delta)
+		return
+	if menus.current == "" and k.phase != "finished":
+		var v := _input_vector()
+		braq = clampf(v.x, -1.0, 1.0)
+		frein = v.y < -0.75 or _depth_input() < -0.5
+		derape = Input.is_action_pressed("fire") or Input.is_action_pressed("super") or Input.is_action_pressed("roll")
+		for d in _kart_doigts.values():
+			if d["role"] == "volant":
+				braq = clampf((d["x"] - d["x0"]) / (get_viewport().get_visible_rect().size.x * 0.09), -1.0, 1.0)
+			elif d["role"] == "derape":
+				derape = true
+		if xr_active:
+			var g := _xr_left != null and _xr_left.get_is_active()
+			var r := _xr_right != null and _xr_right.get_is_active()
+			if r:
+				derape = derape or _xr_right.get_float("trigger") > 0.5 or _xr_right.get_float("grip") > 0.8 or _xr_right.is_button_pressed("ax_button")
+				var vue: bool = _xr_right.is_button_pressed("by_button")
+				if vue and not _xr_view_held:
+					toggle_view()
+				_xr_view_held = vue
+			var o: bool = g and (_xr_left.get_float("trigger") > 0.5 or _xr_left.is_button_pressed("by_button") or _xr_left.is_button_pressed("ax_button"))
+			if o and not _kart_objet_held:
+				_race_item_request = true
+			_kart_objet_held = o
+			if g and r and menus.vr_hand and absf(braq) < 0.2:
+				# Volant à deux mains : on penche la ligne entre les deux manettes.
+				var l: Vector3 = _xr_right.position - _xr_left.position
+				var a := atan2(l.y, Vector2(l.x, l.z).length())
+				braq = 0.0 if absf(a) < 0.05 or l.length() < 0.08 else clampf(-a / 0.75, -1.0, 1.0)
+	var objet := _race_item_request
+	_race_item_request = false
+	var ev := k.avancer(delta, braq, derape, frein, objet)
+	_kart_events(k, ev)
+	var moi := k.moi
+	var ship: Transform3D = (moi["n"] as Node3D).global_transform
+	player.global_transform = ship
+	player.visible = false
+	_engine.pitch_scale = 0.55 + moi["v"] / Karts.VMAX * 0.75
+	env.global_position = Vector3(ship.origin.x, 0.0, ship.origin.z)
+	_kart_vue(k, delta)
+	hud.update_kart(_kart_tableau(k))
+
+
+func _kart_tableau(k: Karts) -> Dictionary:
+	var m := k.moi
+	var n := Karts.palier(m)
+	var o: String = m["obj"]
+	var info: Dictionary = Karts.OBJETS.get(o, {})
+	var texte := ""
+	var coul := Color.WHITE
+	if o != "" and m["obj_t"] > 0.0 and not k.auto:
+		var noms := Karts.OBJETS.keys()
+		info = Karts.OBJETS[noms[int(k.time * 14.0) % noms.size()]]
+		texte = info["name"] + " ?"
+		coul = Color(1, 1, 1, 0.6)
+	elif o != "":
+		texte = info["name"] + (" x%d" % m["nb"] if m["nb"] > 1 else "")
+		if not hud.special_button.visible:
+			texte += "   [gâchette gauche]" if xr_active else "   [E / bouton Y]"
+		coul = info["color"]
+	var carte := []
+	for q in k.karts:
+		if not q["moi"]:
+			var p: Vector3 = q["n"].position
+			carte.append([Vector2(p.x, p.z), Karts.PILOTES[q["p"]]["c"], false])
+	var p0: Vector3 = m["n"].position
+	carte.append([Vector2(p0.x, p0.z), Karts.PILOTES[m["p"]]["c"], true])
+	return {"place": m["place"], "total": k.karts.size(), "tour": k.lap(), "tours": Karts.TOURS, "temps": k.finish_time if k.phase == "finished" else k.time,
+		"best": k.best_lap, "kmh": int(m["v"] * 3.6), "charge": minf(m["charge"] / Karts.PALIERS[2], 1.0) * 100.0, "attente": k.phase == "countdown",
+		"jauge": "PIÈCES %d / 10     %s" % [m["pieces"], ["DÉRAPAGE", "MINI-TURBO PRÊT", "SUPER TURBO PRÊT", "ULTRA TURBO PRÊT !"][n]],
+		"jauge_c": Karts.ETINCELLES[n - 1] if n > 0 else Color.WHITE, "objet": texte, "objet_c": coul, "carte": carte}
+
+
+func _kart_vue(k: Karts, delta: float) -> void:
+	var m := k.moi
+	var inside := menus.view_inside and k.phase != "finished"
+	var route := k.frame(m["d"])
+	var av := route.basis.z * -1.0
+	var pos: Vector3 = (m["n"] as Node3D).global_position
+	(m["m"]["pilote"] as Node3D).visible = not inside
+	k.dedans = inside
+	_set_cockpit(false)
+	var fast := clampf((m["v"] - Karts.VMAX) / (Karts.VMAX * 0.5), 0.0, 1.0)
+	# La caméra tourne avec le kart, un peu en retard ; jamais avec les tête-à-queue.
+	_kart_cap = lerpf(_kart_cap, m["cap"], clampf(delta * (9.0 if inside else 5.0), 0.0, 1.0))
+	var plat := Vector3(av.x, 0.0, av.z).normalized()
+	if xr_active:
+		var eye := Vector3(0, _eye_h, 0)
+		_eye_h = lerpf(_eye_h, clampf(_xr_head.position.y, 0.4, 2.2), clampf(delta * 0.5, 0.0, 1.0))
+		# Horizon toujours droit. Confort : on regarde la route ; Extrême : on tourne avec le kart.
+		var b := Basis.looking_at(plat.rotated(Vector3.UP, -_kart_cap * (0.9 if menus.vr_mode == 1 else 0.0)), Vector3.UP)
+		var seat := b * (Vector3(0, 1.75, 0.25) if inside else Vector3(0, 2.5, 5.4))
+		var head := pos + seat
+		if _shake > 0.0 and menus.shake and menus.vr_mode == 1:
+			head += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * _shake * _shake * 0.1
+		_shake = maxf(0.0, _shake - delta * 1.5)
+		_xr_origin.global_transform = Transform3D(b, head - b * eye)
+		var cible := (0.3 + fast * 0.25 + minf(absf(k.courbe(m["d"]) * m["v"]) * 0.12, 0.25)) if menus.vr_mode == 0 else 0.0
+		_vignette_amt = lerpf(_vignette_amt, cible, clampf(delta * 4.0, 0.0, 1.0))
+		_vignette.set_shader_parameter("intensity", _vignette_amt)
+		return
+	if camera == null:
+		return
+	_shake = maxf(0.0, _shake - delta * 1.5)
+	_race_fov = lerpf(_race_fov, (78.0 if inside else 66.0) + fast * 16.0, clampf(delta * 4.0, 0.0, 1.0))
+	camera.fov = _race_fov
+	if k.phase == "finished":
+		var a := k.time * 0.5
+		camera.global_position = camera.global_position.lerp(pos + Vector3(sin(a) * 6.5, 2.6, cos(a) * 6.5), clampf(delta * 4.0, 0.0, 1.0))
+		camera.look_at(pos + Vector3.UP, Vector3.UP)
+		return
+	var dir := av.rotated(route.basis.y, -_kart_cap * (1.0 if inside else 0.75))
+	if inside:
+		camera.global_transform = Transform3D(Basis.looking_at(dir, route.basis.y), pos + route.basis.y * 1.75 - dir * 0.25)
+	else:
+		camera.global_position = pos - dir * (5.6 + fast * 1.3) + route.basis.y * (2.7 - m["h"] * 0.25)
+		camera.look_at(pos + dir * 7.0 + route.basis.y * 0.9, Vector3.UP)
+	if _shake > 0.0 and menus.shake:
+		camera.position += Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake * _shake * 0.3
+
+
+func _kart_podium_vue(delta: float) -> void:
+	var t := _kart_podium
+	_set_cockpit(false)
+	player.global_position = t.origin
+	if xr_active:
+		var b := Basis.looking_at(Vector3(-t.basis.z.x, 0, -t.basis.z.z), Vector3.UP)
+		_xr_origin.global_transform = Transform3D(b, t.origin + b * Vector3(0, 0.6, 9.5))
+		_vignette.set_shader_parameter("intensity", 0.0)
+	elif camera != null:
+		race.time += delta
+		var a := sin(race.time * 0.35) * 0.5
+		camera.fov = 55.0
+		camera.global_position = t.origin + t.basis * Vector3(sin(a) * 13.0, 4.2, cos(a) * 13.0)
+		camera.look_at(t.origin + Vector3.UP * 2.6, Vector3.UP)
+	_kart_vol -= delta
+	if _kart_vol <= 0.0:
+		_kart_vol = 0.45
+		Fx.explosion(actors, t.origin + Vector3(randf_range(-9, 9), randf_range(6, 11), randf_range(-8, -2)), 0.7, Color.from_hsv(randf(), 0.75, 1.0))
+
+
+func _kart_events(k: Karts, ev: Dictionary) -> void:
+	var pos: Vector3 = (k.moi["n"] as Node3D).global_position
+	if ev.has("count") and ev["count"] > 0:
+		hud.message(str(ev["count"]), "", 0.9)
+		audio.play_ui("menu", 0.0, 0.8)
+	if ev.has("go"):
+		hud.message("GO !", "DÉPART CANON !" if ev.has("canon") else "", 1.0)
+		audio.play_ui("start", 0.0, 1.2)
+		if ev.has("canon"):
+			audio.play_at("whoosh", pos, 2.0, 1.3)
+		rumble(0.6, 0.3)
+	if ev.has("derape"):
+		audio.play_at("roll", pos, -10.0, 1.6)
+	if ev.has("palier"):
+		audio.play_ui("note", -8.0, 1.0 + 0.25 * ev["palier"])
+		rumble(0.25, 0.1)
+	if ev.has("turbo"):
+		audio.play_at("whoosh", pos, 0.0, 1.0 + 0.15 * ev["turbo"])
+		rumble(0.5, 0.25)
+	if ev.has("saut"):
+		audio.play_at("roll", pos, -4.0, 1.1)
+	if ev.has("figure"):
+		hud.message("", "FIGURE !", 0.7)
+		audio.play_at("whoosh", pos, 1.0, 1.4)
+	if ev.has("mur") or ev.has("choc"):
+		audio.play_at("impact", pos, -8.0, 1.2, 0.25)
+		rumble(0.4, 0.12)
+		if ev.has("mur"):
+			_shake = maxf(_shake, 0.35)
+	if ev.has("piece"):
+		audio.play_ui("coin", -6.0, 1.2)
+	if ev.has("cadeau"):
+		audio.play_ui("powerup", -6.0, 1.3)
+	if ev.has("obtenu"):
+		audio.play_ui("powerup_weapon", -6.0, 1.2)
+	if ev.has("use"):
+		audio.play_at({"bulle": "powerup_shield", "gelee": "deny", "ballon": "missile", "abeille": "missile", "nuage": "boss_alarm", "comete": "powerup_super"}.get(ev["use"], "whoosh"), pos, -2.0, 1.2)
+	if ev.has("nuage") and not ev.has("use"):
+		hud.message("", "%s lance un NUAGE GRONDEUR !" % ev["nuage"], 1.3)
+	if ev.has("pare"):
+		hud.message("", "BULLE ÉCLATÉE !", 0.9)
+		audio.play_at("powerup_shield", pos, -2.0, 1.5)
+	if ev.has("touche"):
+		if ev["touche"] != "":
+			hud.message("", "TOUCHÉ PAR " + ev["touche"] + " !", 1.2)
+		audio.play_at("hit", pos, 0.0, 0.8)
+		_shake = maxf(_shake, 0.7)
+		rumble(1.0, 0.4)
+	if ev.has("bravo"):
+		hud.message("", ev["bravo"] + " touché !", 1.0)
+		audio.play_ui("coin", -4.0, 0.8)
+	for p in ev.get("boum", []):
+		Fx.sparks(actors, p, Color(3, 2.4, 1.0))
+		if p.distance_to(pos) > 3.0:
+			audio.play_at("impact", p, -4.0, 0.9)
+	if ev.has("tour"):
+		hud.message("DERNIER TOUR !" if ev["tour"] == Karts.TOURS else "TOUR %d / %d" % [ev["tour"], Karts.TOURS], "Tour en " + Race.fmt_time(k.lap_times[-1]), 1.8)
+		audio.play_ui("super_ready", -2.0)
+	if ev.has("fin"):
+		var p: int = ev["fin"]
+		kart_arrivee = k.classement().map(func(q): return q["p"])
+		if kart_manche >= 0:
+			kart_manches.resize(kart_manche)
+			kart_manches.append(kart_arrivee)
+		hud.message(_place_text(p), "Temps " + Race.fmt_time(k.finish_time), 3.0)
+		audio.play_ui("victoire" if p <= 3 else "game_over", -2.0)
+		menus.race_new_record = capture_dir == "" and menus.add_race_result(k.def["id"], k.finish_time, p, k.best_lap)
+		_kart_menu_dans(3.5, "kart_fin")
+
+
 
 ## Entre dans Sonara : même pilotage que la course, mais la route se dessine devant le vaisseau.
 func start_sonara(index: int) -> void:
@@ -2593,7 +2957,9 @@ func _entrer_piste() -> void:
 func restart_race() -> void:
 	var son := race is Sonara
 	resume()
-	if son:
+	if race is Karts:
+		start_kart(kart_index, kart_manche)
+	elif son:
 		start_sonara(sonara_index)
 	else:
 		start_race(race_index)
@@ -2607,6 +2973,9 @@ func _end_race() -> void:
 	race = null
 	env.set_race(false)
 	env.set_sonara(false)
+	env.set_kart({})
+	player.visible = true
+	_kart_doigts.clear()
 	_silhouette(player._model, null)
 	env.position = Vector3.ZERO
 	hud.show_race(false)
@@ -2622,7 +2991,7 @@ func _end_race() -> void:
 
 
 func _race_roll() -> void:
-	if race == null or race.phase != "race":
+	if race == null or race.phase != "race" or race is Karts:
 		return
 	var dir := _input_vector().x
 	if absf(dir) < 0.2:
@@ -2633,6 +3002,9 @@ func _race_roll() -> void:
 
 
 func _update_race(delta: float) -> void:
+	if race is Karts:
+		_update_kart(race, delta)
+		return
 	var input := Vector2.ZERO
 	var want_turbo := false
 	var brake := false
