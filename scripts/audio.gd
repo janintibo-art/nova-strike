@@ -21,7 +21,7 @@ var _duck_tween: Tween
 ## Fondu de musique en cours : arrêté avant d'en lancer un autre, sinon l'ancien
 ## fondu finissait par couper la nouvelle musique (plus de musique après une mort / un menu).
 var _music_tween: Tween
-const MUSIC_TRACKS := ["titre", "combat", "boss", "course", "feerie", "feerie_boss", "affiche", "affiche_nuit", "affiche_boss", "sonara_1", "sonara_2", "sonara_3", "kart", "kart_nuit"]
+const MUSIC_TRACKS := ["titre", "combat", "boss", "course", "feerie", "feerie_boss", "affiche", "affiche_nuit", "affiche_boss", "sonara_1", "sonara_2", "sonara_3", "kart", "kart_bonbon", "kart_volcan", "kart_nuit"]
 var _music_cache := {}
 var music_on := true
 
@@ -188,6 +188,7 @@ func music(track: String, fade: float = 1.5) -> void:
 	_music_a.stream = stream
 	_music_a.stream_paused = false
 	_music_a.volume_db = -40.0
+	_music_a.pitch_scale = 1.0
 	_music_a.play()
 	var fading := _music_b
 	_music_tween = create_tween().set_parallel(true)
@@ -218,6 +219,21 @@ func lecture() -> Vector2:
 ## Pendant la pause dans Sonara, la musique s'arrête aussi : sinon elle partirait sans le vaisseau.
 func figer(on: bool) -> void:
 	_music_a.stream_paused = on
+
+
+## Accélère la musique (dernier tour des karts) ; 1 = normal.
+func allure(p: float) -> void:
+	_music_a.pitch_scale = p
+
+
+## Un bruitage prêt à tourner en boucle sans fin.
+func en_boucle(name: String) -> AudioStream:
+	var s := _stream(name)
+	if s is AudioStreamWAV:
+		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		s.loop_begin = 0
+		s.loop_end = int(s.get_length() * s.mix_rate)
+	return s
 
 
 ## Baisse brièvement la musique (grosse explosion, mort du joueur).

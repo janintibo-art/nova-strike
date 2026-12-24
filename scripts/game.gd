@@ -2557,6 +2557,11 @@ func start_kart(index: int, manche: int = -1) -> void:
 			q["v"] = 35.0
 	hud.message(Karts.PISTES[index]["name"], ("GRAND PRIX  %d / 4" % (manche + 1)) if manche >= 0 else "%d tours, 8 pilotes" % Karts.TOURS, 2.2)
 	audio.music(Karts.PISTES[index]["track"], 0.8)
+	audio.allure(1.0)
+	_engine.stop()
+	k.sons = KartSons.new()
+	k.add_child(k.sons)
+	k.sons.construire(k, audio)
 	audio.play_ui("wave_start", -4.0, 1.2)
 
 
@@ -2588,7 +2593,9 @@ func podium_kart() -> void:
 		menus.add_race_result("kart_gp", 0.0, pl, 0.0)
 	hud.show_race(false)
 	hud.message("PODIUM", "1. %s   2. %s   3. %s" % [Karts.PILOTES[ordre[0]]["nom"], Karts.PILOTES[ordre[1]]["nom"], Karts.PILOTES[ordre[2]]["nom"]], 4.5)
-	audio.play_ui("victoire")
+	audio.duck(10.0, 5.0)
+	audio.play_ui("k_gagne" if pl <= 3 else "k_perdu", 1.0)
+	audio.play_ui("k_acclame", -3.0)
 	_kart_menu_dans(5.0, "kart_podium")
 
 
@@ -2666,10 +2673,13 @@ func _update_kart(k: Karts, delta: float) -> void:
 	var ship: Transform3D = (moi["n"] as Node3D).global_transform
 	player.global_transform = ship
 	player.visible = false
-	_engine.pitch_scale = 0.55 + moi["v"] / Karts.VMAX * 0.75
 	env.global_position = Vector3(ship.origin.x, 0.0, ship.origin.z)
 	_kart_vue(k, delta)
+	_kart_degage(k)
 	hud.update_kart(_kart_tableau(k))
+
+
+var _kart_roulette := -1
 
 
 func _kart_tableau(k: Karts) -> Dictionary:
@@ -2679,9 +2689,15 @@ func _kart_tableau(k: Karts) -> Dictionary:
 	var info: Dictionary = Karts.OBJETS.get(o, {})
 	var texte := ""
 	var coul := Color.WHITE
+	var mesh: Mesh = k._mesh.get(o) if o != "" else null
 	if o != "" and m["obj_t"] > 0.0 and not k.auto:
 		var noms := Karts.OBJETS.keys()
-		info = Karts.OBJETS[noms[int(k.time * 14.0) % noms.size()]]
+		var i := int(k.time * 14.0) % noms.size()
+		info = Karts.OBJETS[noms[i]]
+		mesh = k._mesh[noms[i]]
+		if i != _kart_roulette:
+			_kart_roulette = i
+			audio.play_ui("k_roulette", -9.0, 0.9 + 0.3 * (1.0 - m["obj_t"]))
 		texte = info["name"] + " ?"
 		coul = Color(1, 1, 1, 0.6)
 	elif o != "":
@@ -2699,7 +2715,7 @@ func _kart_tableau(k: Karts) -> Dictionary:
 	return {"place": m["place"], "total": k.karts.size(), "tour": k.lap(), "tours": Karts.TOURS, "temps": k.finish_time if k.phase == "finished" else k.time,
 		"best": k.best_lap, "kmh": int(m["v"] * 3.6), "charge": minf(m["charge"] / Karts.PALIERS[2], 1.0) * 100.0, "attente": k.phase == "countdown",
 		"jauge": "PIÈCES %d / 10     %s" % [m["pieces"], ["DÉRAPAGE", "MINI-TURBO PRÊT", "SUPER TURBO PRÊT", "ULTRA TURBO PRÊT !"][n]],
-		"jauge_c": Karts.ETINCELLES[n - 1] if n > 0 else Color.WHITE, "objet": texte, "objet_c": coul, "carte": carte}
+		"jauge_c": Karts.ETINCELLES[n - 1] if n > 0 else Color.WHITE, "objet": texte, "objet_c": coul, "mesh": mesh, "carte": carte}
 
 
 func _kart_vue(k: Karts, delta: float) -> void:
@@ -2750,6 +2766,18 @@ func _kart_vue(k: Karts, delta: float) -> void:
 		camera.position += Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake * _shake * 0.3
 
 
+## Un rival collé à la caméra cacherait toute la route : il s'efface tant qu'il est là.
+func _kart_degage(k: Karts) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var dehors: bool = not k.dedans
+	for q in k.karts:
+		if not q["moi"]:
+			var p: Vector3 = (q["n"] as Node3D).global_position + Vector3.UP
+			(q["n"] as Node3D).visible = not dehors or cam.global_position.distance_to(p) > 3.6
+
+
 func _kart_podium_vue(delta: float) -> void:
 	var t := _kart_podium
 	_set_cockpit(false)
@@ -2770,64 +2798,125 @@ func _kart_podium_vue(delta: float) -> void:
 		Fx.explosion(actors, t.origin + Vector3(randf_range(-9, 9), randf_range(6, 11), randf_range(-8, -2)), 0.7, Color.from_hsv(randf(), 0.75, 1.0))
 
 
+## Bruit de chaque objet quand on s'en sert (les autres portent leur propre nom).
+const KART_SONS := {"fusees": "fusee", "ballons": "ballon", "retrecisseur": "", "klaxon": "", "nuage": "", "meteore": ""}
+
+
+func _kart_son_objet(o: String) -> String:
+	var n: String = KART_SONS.get(o, o)
+	return "k_" + n if n != "" else ""
+
+
 func _kart_events(k: Karts, ev: Dictionary) -> void:
 	var pos: Vector3 = (k.moi["n"] as Node3D).global_position
+	var pil: int = k.moi["p"]
 	if ev.has("count") and ev["count"] > 0:
 		hud.message(str(ev["count"]), "", 0.9)
-		audio.play_ui("menu", 0.0, 0.8)
+		audio.play_ui("k_bip", -2.0)
 	if ev.has("go"):
 		hud.message("GO !", "DÉPART CANON !" if ev.has("canon") else "", 1.0)
-		audio.play_ui("start", 0.0, 1.2)
+		audio.play_ui("k_partez", -1.0)
+		audio.play_ui("k_acclame", -8.0)
+		k.monde.joie = 1.0
 		if ev.has("canon"):
-			audio.play_at("whoosh", pos, 2.0, 1.3)
+			audio.play_ui("k_turbo", -2.0, 1.1)
+			audio.play_ui("k_joie_%d" % pil, -3.0)
 		rumble(0.6, 0.3)
 	if ev.has("derape"):
-		audio.play_at("roll", pos, -10.0, 1.6)
+		audio.play_ui("k_saut", -14.0, 1.5)
 	if ev.has("palier"):
-		audio.play_ui("note", -8.0, 1.0 + 0.25 * ev["palier"])
+		audio.play_ui("k_palier", -5.0, 0.85 + 0.2 * ev["palier"])
 		rumble(0.25, 0.1)
 	if ev.has("turbo"):
-		audio.play_at("whoosh", pos, 0.0, 1.0 + 0.15 * ev["turbo"])
+		audio.play_ui("k_turbo", -5.0, 0.9 + 0.1 * ev["turbo"])
+		if ev["turbo"] == 3:
+			audio.play_ui("k_joie_%d" % pil, -5.0)
 		rumble(0.5, 0.25)
 	if ev.has("saut"):
-		audio.play_at("roll", pos, -4.0, 1.1)
+		audio.play_ui("k_saut", -6.0)
+	if ev.has("pose"):
+		audio.play_ui("k_pose", -5.0)
+		rumble(0.35, 0.1)
 	if ev.has("figure"):
 		hud.message("", "FIGURE !", 0.7)
-		audio.play_at("whoosh", pos, 1.0, 1.4)
+		audio.play_ui("k_turbo", -5.0, 1.15)
+		audio.play_ui("k_joie_%d" % pil, -4.0)
 	if ev.has("mur") or ev.has("choc"):
-		audio.play_at("impact", pos, -8.0, 1.2, 0.25)
+		audio.play_at("k_choc", pos, -6.0, 1.0, 0.25)
 		rumble(0.4, 0.12)
 		if ev.has("mur"):
 			_shake = maxf(_shake, 0.35)
 	if ev.has("piece"):
-		audio.play_ui("coin", -6.0, 1.2)
+		audio.play_ui("k_piece", -8.0, 1.0 + 0.03 * k.moi["pieces"])
 	if ev.has("cadeau"):
-		audio.play_ui("powerup", -6.0, 1.3)
+		audio.play_ui("k_cadeau", -4.0)
 	if ev.has("obtenu"):
-		audio.play_ui("powerup_weapon", -6.0, 1.2)
+		audio.play_ui("k_objet", -5.0)
 	if ev.has("use"):
-		audio.play_at({"bulle": "powerup_shield", "gelee": "deny", "ballon": "missile", "abeille": "missile", "nuage": "boss_alarm", "comete": "powerup_super"}.get(ev["use"], "whoosh"), pos, -2.0, 1.2)
-	if ev.has("nuage") and not ev.has("use"):
-		hud.message("", "%s lance un NUAGE GRONDEUR !" % ev["nuage"], 1.3)
+		var n := _kart_son_objet(ev["use"])
+		if n != "":
+			audio.play_ui(n, -2.0)
+	for a in ev.get("autres", []):
+		var n := _kart_son_objet(a[0])
+		if n != "":
+			audio.play_at(n, a[1], -2.0, 1.0, 0.1)
+	if ev.has("klaxon"):
+		audio.play_at("k_klaxon", ev["klaxon"], 2.0)
+		_shake = maxf(_shake, 0.4)
+	if ev.has("rayon"):
+		audio.play_ui("k_retrecir", -3.0)
+	if ev.has("retreci"):
+		hud.message("", "%s T'A RÉTRÉCI !" % ev["retreci"], 1.3)
+	if ev.has("grandit"):
+		audio.play_ui("k_grandir", -5.0)
+	if ev.has("creme"):
+		hud.creme(5.0)
+		hud.message("", "TARTE DE %s !" % ev["creme"], 1.2)
+		audio.play_ui("k_tarte", 0.0)
+	if ev.has("alerte"):
+		hud.message("MÉTÉORE !", "Freine ou accélère pour l'éviter", 1.8)
+		rumble(0.4, 0.5)
+	if ev.has("siffle"):
+		audio.play_at("k_meteore", ev["siffle"], 2.0)
+	if ev.has("impact"):
+		audio.play_at("k_boum", ev["impact"], 5.0)
+		Fx.explosion(actors, ev["impact"], 2.2, Color(1.0, 0.55, 0.2))
+		if pos.distance_to(ev["impact"]) < 45.0:
+			_shake = maxf(_shake, 0.8)
+			rumble(0.8, 0.4)
+	if ev.has("nuage"):
+		audio.play_ui("k_nuage", -2.0)
+		if not ev.has("use"):
+			hud.message("", "%s lance un NUAGE GRONDEUR !" % ev["nuage"], 1.3)
 	if ev.has("pare"):
-		hud.message("", "BULLE ÉCLATÉE !", 0.9)
-		audio.play_at("powerup_shield", pos, -2.0, 1.5)
+		hud.message("", "COUP PARÉ !", 0.9)
+		audio.play_ui("k_pop", -2.0)
 	if ev.has("touche"):
-		if ev["touche"] != "":
+		if ev["touche"] != "" and k.moi["vrille"] > 0.0:
 			hud.message("", "TOUCHÉ PAR " + ev["touche"] + " !", 1.2)
-		audio.play_at("hit", pos, 0.0, 0.8)
-		_shake = maxf(_shake, 0.7)
+		if k.moi["vrille"] > 0.0:
+			audio.play_ui("k_touche", -2.0)
+			_shake = maxf(_shake, 0.7)
 		rumble(1.0, 0.4)
 	if ev.has("bravo"):
 		hud.message("", ev["bravo"] + " touché !", 1.0)
-		audio.play_ui("coin", -4.0, 0.8)
+		k.monde.joie = maxf(k.monde.joie, 0.8)
+	for c in ev.get("cris", []):
+		var son := "k_%s_%d" % [c[0], c[1]]
+		audio.play_at(son, c[2], 0.0 if c[1] != pil else -3.0, 1.0, 1.2)
 	for p in ev.get("boum", []):
 		Fx.sparks(actors, p, Color(3, 2.4, 1.0))
 		if p.distance_to(pos) > 3.0:
-			audio.play_at("impact", p, -4.0, 0.9)
+			audio.play_at("k_touche", p, -4.0, 1.0, 0.1)
 	if ev.has("tour"):
-		hud.message("DERNIER TOUR !" if ev["tour"] == Karts.TOURS else "TOUR %d / %d" % [ev["tour"], Karts.TOURS], "Tour en " + Race.fmt_time(k.lap_times[-1]), 1.8)
-		audio.play_ui("super_ready", -2.0)
+		var dernier: bool = ev["tour"] == Karts.TOURS
+		hud.message("DERNIER TOUR !" if dernier else "TOUR %d / %d" % [ev["tour"], Karts.TOURS], "Tour en " + Race.fmt_time(k.lap_times[-1]), 1.8)
+		audio.play_ui("k_tour", -4.0)
+		audio.play_ui("k_acclame", -10.0)
+		k.monde.joie = 1.0
+		if dernier:
+			# La musique s'emballe : plus vite et un peu plus haut jusqu'à l'arrivée.
+			audio.allure(1.1)
 	if ev.has("fin"):
 		var p: int = ev["fin"]
 		kart_arrivee = k.classement().map(func(q): return q["p"])
@@ -2835,10 +2924,13 @@ func _kart_events(k: Karts, ev: Dictionary) -> void:
 			kart_manches.resize(kart_manche)
 			kart_manches.append(kart_arrivee)
 		hud.message(_place_text(p), "Temps " + Race.fmt_time(k.finish_time), 3.0)
-		audio.play_ui("victoire" if p <= 3 else "game_over", -2.0)
+		audio.allure(1.0)
+		audio.duck(12.0, 4.0)
+		audio.play_ui("k_gagne" if p <= 3 else "k_perdu", 0.0)
+		audio.play_ui("k_acclame", -4.0)
+		k.monde.joie = 1.0
 		menus.race_new_record = capture_dir == "" and menus.add_race_result(k.def["id"], k.finish_time, p, k.best_lap)
 		_kart_menu_dans(3.5, "kart_fin")
-
 
 
 ## Entre dans Sonara : même pilotage que la course, mais la route se dessine devant le vaisseau.
@@ -2983,6 +3075,9 @@ func _end_race() -> void:
 	player.set_cockpit(false)
 	_set_cockpit(false)
 	_engine.pitch_scale = 1.0
+	if not _engine.playing:
+		_engine.play()
+	audio.allure(1.0)
 	if camera != null:
 		camera.fov = 68.0
 		camera.position = Vector3(0, 5.5, 12.0)

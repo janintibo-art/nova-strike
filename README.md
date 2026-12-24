@@ -144,7 +144,13 @@ sont sur la page **Releases → « dernier »** :
     mini-turbo est fort (étincelles bleues, orange, roses). Freiner : bas. Objet : E / Y / gâchette gauche en VR.
   - Appuyer sur dérapage pendant le « 1 » : départ canon. Pendant un saut : figure et petit turbo à l'atterrissage.
   - Pièces (10 maximum, un peu plus de vitesse) et cadeaux : fusées, gelée collante, ballon rebond, abeille curieuse,
-    bulle, nuage grondeur, comète. Plus on est loin derrière, plus l'objet est fort.
+    bulle, nuage grondeur, comète, et depuis la v27 : **boomerang** (il revient, deux lancers), **aimant** (attire les
+    pièces et vole celles des voisins), **tarte à la crème** (les trois karts devant n'y voient plus rien),
+    **rétrécisseur** (rivaux minuscules et lents, on peut les écraser), **méga klaxon** (souffle tout autour, détruit
+    aussi les projectiles), **trois ballons** (ils tournent autour du kart, le protègent et se lancent un par un) et
+    **météore** (tombe sur le premier ; la cible au sol prévient). Plus on est loin derrière, plus l'objet est fort.
+    L'objet tenu tourne en 3D en haut de l'écran, et on voit celui des rivaux derrière leur kart.
+  - Chaque circuit a sa musique, qui accélère au dernier tour, son grand monument, ses tribunes et son public.
   - VR : avec PILOTAGE VR = MAIN, on tient les deux manettes comme un volant. L'horizon reste toujours droit.
   - Téléphone : le pouce gauche glisse pour tourner, boutons DÉRAPE et OBJET à droite.
 - **Crédits et boutique** : les ennemis lâchent des cristaux dorés qui filent vers le vaisseau.
@@ -212,7 +218,9 @@ shaders/feerie*           peinture, contours, ciel, sol et pétales de Luméria
 scripts/affiche.gd        style d'Aéropolis : panneaux à l'aérographe, ennemis et Colosse Zénith (modèles faits en code)
 scripts/karts.gd          Coupe des karts : circuits, conduite, objets, rivaux, podium (hérite de race.gd)
 scripts/jouet.gd          modèles « jouet » des karts, pilotes et décors, faits en code
-shaders/kart_*            route, ciel et eau des circuits de karts
+scripts/kart_monde.gd     habillage des circuits : herbes, tribunes, public, fanions, monuments, traces de pneus
+scripts/kart_sons.gd      sons continus des karts : moteurs, dérapage, public
+shaders/kart_*            route, sol, ciel, eau, public et végétation des circuits de karts
 scripts/sonara.gd         Sonara : route sans fin, notes, gongs, carrefours et fuite (hérite de race.gd)
 scripts/partitions.gd     mélodies de Sonara, écrites par « python tools/make_music.py partitions »
 shaders/sonara_*          traits de lumière, égaliseurs, portes et ciel de Sonara
@@ -224,7 +232,8 @@ assets/models/*.glb       modèles générés par tools/blender/make_models.py
 scripts/audio.gd          son 3D, bus Musique/Effets/Interface, fondus de musique
 assets/sfx/*.wav          bruitages générés par tools/make_sfx.py
 assets/music/*.wav        musiques (titre, combat, boss, course, feerie, feerie_boss,
-                          affiche, affiche_nuit, affiche_boss, sonara_1 à 3, kart, kart_nuit) générées par tools/make_music.py
+                          affiche, affiche_nuit, affiche_boss, sonara_1 à 3, kart, kart_bonbon, kart_volcan, kart_nuit) générées par tools/make_music.py
+tools/make_kart.py        musiques et bruitages des karts en pleine qualité (appelé par les deux autres)
 tools/audio_dsp.py        boîte à outils de synthèse (filtres, réverbération, supersaw)
 .github/workflows/        compilation automatique (.exe + .apk)
 ```

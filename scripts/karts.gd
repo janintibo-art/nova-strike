@@ -22,13 +22,13 @@ const PISTES := [
 		"ciel": {"haut": Color("1F8FF0"), "bas": Color("BDEBFF"), "nuage": Color.WHITE, "astre": Color("FFF3B0"), "etoiles": 0.0},
 		"soleil": Color("FFF1D0"), "force": 1.25, "amb": Color("BFD8FF"), "decor": [["palmier", 90], ["parasol", 40], ["chateau", 9]],
 		"pts": [[0, 0, 0], [0, -130, 0], [35, -215, 3], [125, -235, 7], [185, -165, 6], [140, -85, 3], [185, -10, 1], [275, -15, 4], [325, 75, 9], [255, 165, 6], [140, 150, 2], [55, 175, 0], [0, 110, 0]]},
-	{"id": "kart_bonbon", "name": "FORÊT DES SUCETTES", "stars": 2, "track": "kart", "eau": -1.6, "eau_c": [Color("FF9CCB"), Color("FFF0F8"), 0.0],
+	{"id": "kart_bonbon", "name": "FORÊT DES SUCETTES", "stars": 2, "track": "kart_bonbon", "eau": -1.6, "eau_c": [Color("FF9CCB"), Color("FFF0F8"), 0.0],
 		"desc": "Sucettes géantes, cônes glacés et rivière de sirop : des épingles qui s'enchaînent.",
 		"sol": [Color("A8E6B0"), Color("8FDBA0")], "route": Color("B58A6B"), "vib": [Color("E63950"), Color.WHITE],
 		"ciel": {"haut": Color("9C8CFF"), "bas": Color("FFD9EC"), "nuage": Color("FFF5FB"), "astre": Color("FFE9A8"), "etoiles": 0.0},
 		"soleil": Color("FFE9E0"), "force": 1.2, "amb": Color("E5CCFF"), "decor": [["sucette", 60], ["canne", 45], ["gomme", 45], ["glace", 12]],
 		"pts": [[0, 0, 0], [0, -150, 2], [-55, -235, 8], [-155, -235, 12], [-215, -160, 9], [-170, -80, 5], [-90, -40, 4], [-90, 40, 8], [-180, 60, 12], [-250, 130, 8], [-195, 215, 3], [-95, 190, 0], [-10, 205, 0], [50, 150, 0], [15, 75, 0]]},
-	{"id": "kart_volcan", "name": "FORGE DU VOLCAN", "stars": 3, "track": "kart_nuit", "eau": 0.8, "eau_c": [Color("FF5A1F"), Color("FFD23F"), 1.3],
+	{"id": "kart_volcan", "name": "FORGE DU VOLCAN", "stars": 3, "track": "kart_volcan", "eau": 0.8, "eau_c": [Color("FF5A1F"), Color("FFD23F"), 1.3],
 		"desc": "Engrenages, cheminées et lac de lave : ça monte, ça descend et ça saute.",
 		"sol": [Color("7A4B52"), Color("693F49")], "route": Color("4A4652"), "vib": [Color("FFB03A"), Color("3A2A34")],
 		"ciel": {"haut": Color("4A1B3D"), "bas": Color("FF8A4A"), "nuage": Color("7A3A4E"), "astre": Color("FFD98A"), "etoiles": 0.1},
@@ -50,12 +50,19 @@ const OBJETS := {
 	"bulle": {"name": "BULLE", "color": Color("7FD8FF")},
 	"nuage": {"name": "NUAGE GRONDEUR", "color": Color("A9AEDD")},
 	"comete": {"name": "COMÈTE", "color": Color("FFF08A")},
+	"boomerang": {"name": "BOOMERANG", "color": Color("4FD6FF")},
+	"aimant": {"name": "AIMANT À PIÈCES", "color": Color("FF4D6D")},
+	"tarte": {"name": "TARTE À LA CRÈME", "color": Color("FFF3E0")},
+	"retrecisseur": {"name": "RÉTRÉCISSEUR", "color": Color("C77DFF")},
+	"klaxon": {"name": "MÉGA KLAXON", "color": Color("FFD23F")},
+	"ballons": {"name": "TROIS BALLONS", "color": Color("FF5A5F")},
+	"meteore": {"name": "MÉTÉORE", "color": Color("FF7A2F")},
 }
 ## Chances selon la place : en tête, au milieu, derrière.
 const CHANCES := [
-	{"gelee": 45, "ballon": 25, "bulle": 25, "fusee": 5},
-	{"fusee": 28, "ballon": 20, "abeille": 28, "gelee": 10, "bulle": 10, "fusees": 4},
-	{"fusees": 34, "abeille": 18, "nuage": 18, "comete": 18, "fusee": 12},
+	{"gelee": 30, "bulle": 20, "ballon": 18, "boomerang": 12, "klaxon": 12, "aimant": 8},
+	{"fusee": 18, "abeille": 18, "boomerang": 14, "tarte": 10, "ballon": 8, "ballons": 8, "aimant": 8, "gelee": 6, "bulle": 6, "fusees": 4},
+	{"fusees": 24, "comete": 14, "nuage": 12, "retrecisseur": 12, "abeille": 10, "meteore": 8, "tarte": 8, "fusee": 6, "klaxon": 6},
 ]
 const POINTS := [15, 12, 10, 8, 6, 4, 2, 1]
 const VMAX := 45.0
@@ -83,11 +90,14 @@ var _elans: Array = []
 var _tremplins: Array = []
 var _pieges: Array = []
 var _tirs: Array = []
+var _meteores: Array = []
 var _mesh := {}
 var _rang_t := 0.0
 var _arrives := 0
 var _rng := RandomNumberGenerator.new()
 var _ev := {}
+var monde: KartMonde
+var sons: KartSons
 
 
 func preparer(p_index: int, p_diff: int, pilote: int, p_manche: int) -> void:
@@ -101,8 +111,13 @@ func preparer(p_index: int, p_diff: int, pilote: int, p_manche: int) -> void:
 	_route()
 	_terrain()
 	_objets()
+	_places_tribunes()
 	_decor()
 	_grille(pilote)
+	monde = KartMonde.new()
+	add_child(monde)
+	var detail: float = [0.4, 0.75, 1.0, 1.3][clampi(game.menus.graphics, 0, 3)] if game != null else 1.0
+	monde.construire(self, minf(detail, 0.45) if OS.has_feature("mobile") else detail)
 	countdown = 4.0
 
 
@@ -155,6 +170,8 @@ func _route() -> void:
 	m.set_shader_parameter("vib_a", c[0])
 	m.set_shader_parameter("vib_b", c[1])
 	m.set_shader_parameter("bas", def["sol"][0])
+	m.set_shader_parameter("bas2", def["sol"][1])
+	m.set_shader_parameter("motif", float(index))
 	m.set_shader_parameter("lueur", 0.5 if index >= 2 else 0.0)
 	# Une bande unique : route au milieu, bas-côtés, puis un bord qui plonge sous le terrain.
 	var prof := [Vector2(-25, -3), Vector2(-21, 0), Vector2(-9, 0), Vector2(9, 0), Vector2(21, 0), Vector2(25, -3)]
@@ -259,7 +276,12 @@ func _terrain() -> void:
 	arr[Mesh.ARRAY_INDEX] = ix
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	Jouet.pose(self, am, null, false)
+	var sol := ShaderMaterial.new()
+	sol.shader = preload("res://shaders/kart_sol.gdshader")
+	sol.set_shader_parameter("style", float(index))
+	sol.set_shader_parameter("niveau_eau", def["eau"])
+	sol.set_shader_parameter("roche", [Color("D9A868"), Color("C98A5E"), Color("4A2C38"), Color("3B4A86")][index])
+	Jouet.pose(self, am, sol, false)
 	var eau := PlaneMesh.new()
 	eau.size = Vector2(5000, 5000)
 	var m := ShaderMaterial.new()
@@ -267,6 +289,7 @@ func _terrain() -> void:
 	m.set_shader_parameter("fond", def["eau_c"][0])
 	m.set_shader_parameter("ecume", def["eau_c"][1])
 	m.set_shader_parameter("lueur", def["eau_c"][2])
+	m.set_shader_parameter("reflet", def["ciel"]["bas"])
 	Jouet.pose(self, eau, m, false).position = Vector3((lo.x + hi.x) / 2.0, fond, (lo.y + hi.y) / 2.0)
 
 
@@ -287,7 +310,21 @@ func _multi(mesh: Mesh, poses: Array, m: Material = null, ombre := true) -> void
 	add_child(mi)
 
 
+## Tribunes : [distance, côté]. Quatre autour du départ, une à l'extérieur du virage le plus serré.
+var tribunes := []
+
+
+func _places_tribunes() -> void:
+	tribunes = [[-24.0, 1.0], [-24.0, -1.0], [22.0, 1.0], [22.0, -1.0]]
+	var dm := 200.0
+	for i in range(150, int(length) - 150, 8):
+		if absf(courbe(i)) > absf(courbe(dm)):
+			dm = i
+	tribunes.append([dm, -signf(courbe(dm))])
+
+
 func _decor() -> void:
+	var gradins := tribunes.map(func(p): return _sur(p[0], p[1] * 28.0, 0.0).origin)
 	for e in def["decor"]:
 		var poses := []
 		var essais := 0
@@ -300,6 +337,8 @@ func _decor() -> void:
 			if _gd[g] < (36.0 if gros else 25.5) or _gh[g] < def["eau"] + 0.8 or (_gd[g] > 48.0 and _rng.randf() < 0.88):
 				continue
 			var p := Vector3(_g0.x + x * MAILLE, _gh[g] - 0.2, _g0.y + z * MAILLE)
+			if gradins.any(func(q): return Vector2(q.x - p.x, q.z - p.z).length() < 21.0):
+				continue
 			poses.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * _rng.randf_range(0.85, 1.5)), p))
 		_multi(Jouet.decor(e[0]), poses)
 		if e[0] == "lanterne":
@@ -337,7 +376,7 @@ func _decor() -> void:
 
 # ------------------------------------------------------------------ cadeaux, pièces, tremplins
 func _objets() -> void:
-	for n in ["piece", "boite", "gelee", "abeille", "ballon", "nuage"]:
+	for n in ["piece", "boite", "nuage", "creme", "cible"] + OBJETS.keys():
 		_mesh[n] = Jouet.decor(n)
 	var rangs := 5
 	for r in rangs:
@@ -398,7 +437,7 @@ func _grille(pilote: int) -> void:
 		var p: Dictionary = PILOTES[ordre[place]]
 		var n := Node3D.new()
 		add_child(n)
-		var m := Jouet.kart(n, p)
+		var m := Jouet.kart(n, p, ordre[place] + 1)
 		if game != null and not game.env._sun.shadow_enabled:
 			# Sans ombres (téléphone, graphismes BAS) : un simple rond sombre pose le kart au sol.
 			var rond := CylinderMesh.new()
@@ -429,9 +468,10 @@ func _grille(pilote: int) -> void:
 		var k := {"p": ordre[place], "nom": p["nom"], "n": n, "m": m, "fum": fum, "bulle": bulle, "moi": ordre[place] == pilote,
 			"d": -6.0 - place * 5.0, "x": -4.0 if place % 2 == 0 else 4.0, "cap": 0.0, "h": 0.0, "vh": 0.0, "v": 0.0, "der": 0.0, "charge": 0.0,
 			"elan": 0.0, "force": 1.0, "vrille": 0.0, "colle": 0.0, "bul_t": 0.0, "com": 0.0, "pieces": 0, "obj": "", "obj_t": 0.0, "nb": 0, "fin": 0.0, "place": place + 1,
-			"braq": 0.0, "vis": 0.0, "ligne": randf_range(-3.0, 3.0), "niv": 1.0, "tick": randf() * TAU, "appui": false, "figure": 0.0, "repit": 0.0}
+			"braq": 0.0, "vis": 0.0, "ligne": randf_range(-3.0, 3.0), "niv": 1.0, "tick": randf() * TAU, "appui": false, "figure": 0.0, "repit": 0.0,
+			"aim": 0.0, "vol_t": 0.0, "creme": 0.0, "petit": 0.0, "taille": 1.0, "porte": null, "porte_n": "", "orbite": []}
 		# Les meilleurs rivaux partent devant ; la difficulté choisie joue sur leur vitesse.
-		k["niv"] = 1.0 if k["moi"] else [0.9, 0.955, 1.0][diff] + 0.012 * (3 - place)
+		k["niv"] = 1.0 if k["moi"] else [0.88, 0.955, 1.0][diff] + 0.012 * (3 - place)
 		karts.append(k)
 		if k["moi"]:
 			moi = k
@@ -451,12 +491,29 @@ func _fumee() -> CPUParticles3D:
 	f.initial_velocity_min = 2.0
 	f.initial_velocity_max = 6.0
 	f.gravity = Vector3(0, -6, 0)
-	var b := BoxMesh.new()
-	b.size = Vector3.ONE * 0.17
+	# Petites bouffées rondes qui gonflent et s'effacent, à la couleur du mini-turbo.
+	var b := SphereMesh.new()
+	b.radius = 0.11
+	b.height = 0.22
+	b.radial_segments = 8
+	b.rings = 4
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	b.material = m
 	f.mesh = b
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 0.9))
+	g.set_color(1, Color(1, 1, 1, 0.0))
+	f.color_ramp = g
+	f.scale_amount_min = 0.7
+	f.scale_amount_max = 1.1
+	var c := Curve.new()
+	c.max_value = 1.6
+	c.add_point(Vector2(0, 0.7))
+	c.add_point(Vector2(1, 1.6))
+	f.scale_amount_curve = c
 	f.emitting = false
 	return f
 
@@ -470,6 +527,13 @@ func _conduire(k: Dictionary, delta: float, braq: float, derape: bool, frein: bo
 	k["bul_t"] = maxf(0.0, k["bul_t"] - delta)
 	k["figure"] = maxf(0.0, k["figure"] - delta)
 	k["repit"] = maxf(0.0, k["repit"] - delta)
+	k["creme"] = maxf(0.0, k["creme"] - delta)
+	if k["petit"] > 0.0 and k["petit"] <= delta and k["moi"]:
+		_ev["grandit"] = true
+	k["petit"] = maxf(0.0, k["petit"] - delta)
+	k["aim"] = maxf(0.0, k["aim"] - delta)
+	if k["aim"] > 0.0:
+		_aimanter(k, delta)
 	if k["com"] > 0.0:
 		# Comète : pilotage automatique, invincible, au milieu de la route.
 		k["com"] -= delta
@@ -489,6 +553,14 @@ func _conduire(k: Dictionary, delta: float, braq: float, derape: bool, frein: bo
 		vm *= 1.0 - 0.09 * absf(k["braq"])
 	if frein:
 		vm *= 0.35
+	if k["petit"] > 0.0:
+		vm *= 0.8
+	if k["creme"] > 0.0 and not k["moi"]:
+		# De la crème plein les yeux : le rival zigzague et ralentit.
+		vm *= 0.88
+		braq = clampf(braq + sin(k["tick"] * 7.0) * 0.55, -1.0, 1.0)
+	if k["aim"] > 0.0 and _devant(k) != null:
+		vm *= 1.07
 	var acc: float = 19.0 * p["acc"]
 	if k["elan"] > 0.0:
 		vm *= 1.32
@@ -555,6 +627,8 @@ func _conduire(k: Dictionary, delta: float, braq: float, derape: bool, frein: bo
 		k["vh"] -= 26.0 * delta
 		k["h"] += k["vh"] * delta
 		if k["h"] <= 0.0:
+			if k["moi"] and k["vh"] < -5.0:
+				_ev["pose"] = true
 			k["h"] = 0.0
 			k["vh"] = 0.0
 			if k["figure"] > 0.0:
@@ -601,8 +675,9 @@ func _ramasser(k: Dictionary, prev: float) -> void:
 			e["n"].visible = false
 			if k["obj"] == "" and k["com"] <= 0.0:
 				k["obj"] = _tirer(k["place"])
-				k["nb"] = 3 if k["obj"] == "fusees" else 1
-				k["obj_t"] = 1.1 if k["moi"] else randf_range(2.0, 6.0)
+				k["nb"] = {"fusees": 3, "ballons": 3, "boomerang": 2}.get(k["obj"], 1)
+				# En facile, les rivaux gardent plus longtemps leurs objets.
+				k["obj_t"] = 1.1 if k["moi"] else randf_range(2.0, 6.0) * (2.2 if diff == 0 else 1.0)
 				if k["moi"]:
 					_ev["cadeau"] = true
 
@@ -625,6 +700,8 @@ func _utiliser(k: Dictionary) -> void:
 		k["obj"] = ""
 	if k["moi"]:
 		_ev["use"] = o
+	elif absf(_ecart(k["d"], dist)) < 75.0:
+		_ev.get_or_add("autres", []).append([o, (k["n"] as Node3D).global_position])
 	match o:
 		"fusee", "fusees":
 			k["elan"] = 1.5
@@ -638,10 +715,59 @@ func _utiliser(k: Dictionary) -> void:
 			e["de"] = k
 			e["vie"] = 45.0
 			_pieges.append(e)
-		"ballon", "abeille":
-			var e := _poser(_mesh[o], k["d"] + 2.5, k["x"], 0.9)
-			e.merge({"type": o, "de": k, "vx": sin(k["cap"]) * 60.0, "vie": 7.0 if o == "ballon" else 9.0, "cible": _devant(k)})
+		"ballon", "ballons", "abeille", "boomerang":
+			var type := "ballon" if o == "ballons" else o
+			var e := _poser(_mesh[type], k["d"] + 2.5, k["x"], 0.9)
+			e.merge({"type": type, "de": k, "vx": sin(k["cap"]) * 60.0, "vie": {"ballon": 7.0, "abeille": 9.0, "boomerang": 8.0}[type], "cible": _devant(k), "t": 0.0, "reste": 0})
+			if o == "boomerang":
+				# Il revient dans la main : on peut le relancer s'il n'a pas été perdu.
+				e["reste"] = k["nb"]
+				k["obj"] = ""
 			_tirs.append(e)
+		"aimant":
+			k["aim"] = 7.0
+		"tarte":
+			# Les trois karts juste devant reçoivent la tarte.
+			var devant := karts.filter(func(q): return q["d"] > k["d"] + 1.0 and q["d"] < k["d"] + 260.0 and q["fin"] <= 0.0)
+			devant.sort_custom(func(a, b): return a["d"] < b["d"])
+			for q in devant.slice(0, 3):
+				if _toucher(q, k, false):
+					q["creme"] = 5.0
+					var e := Jouet.pose(q["m"]["pilote"], _mesh["creme"], null, false)
+					e.position = Vector3(0, 0.98, -0.42)
+					get_tree().create_timer(5.0, false).timeout.connect(e.queue_free)
+					if q["moi"]:
+						_ev["creme"] = k["nom"]
+		"retrecisseur":
+			for q in karts:
+				if q["d"] > k["d"] and _toucher(q, k, false):
+					q["petit"] = 6.0
+					if q["moi"]:
+						_ev["retreci"] = k["nom"]
+			_ev["rayon"] = true
+		"klaxon":
+			_ondes.append(_onde(k))
+			for q in karts:
+				if q["p"] != k["p"] and absf(_ecart(q["d"], k["d"])) < 17.0:
+					_toucher(q, k)
+			for l in [_tirs, _pieges]:
+				for e in l.duplicate():
+					if e["de"]["p"] != k["p"] and absf(_ecart(e["d"], k["d"])) < 24.0:
+						e["n"].queue_free()
+						l.erase(e)
+			if absf(_ecart(k["d"], dist)) < 80.0:
+				_ev["klaxon"] = (k["n"] as Node3D).global_position
+		"meteore":
+			var c = null
+			for q in karts:
+				if q["p"] != k["p"] and q["fin"] <= 0.0 and (c == null or q["d"] > c["d"]):
+					c = q
+			if c != null:
+				var rond := Jouet.pose(self, _mesh["cible"], Jouet.mat_lueur(), false)
+				var roc := Jouet.pose(self, _mesh["meteore"], null, false)
+				_meteores.append({"de": k, "c": c, "t": 3.2, "d": c["d"], "x": c["x"], "rond": rond, "roc": roc})
+				if c["moi"]:
+					_ev["alerte"] = k["nom"]
 		"nuage":
 			for q in karts:
 				if q["d"] > k["d"] and _toucher(q, k, false):
@@ -653,6 +779,48 @@ func _utiliser(k: Dictionary) -> void:
 						e.scale = Vector3.ONE * 0.5
 					get_tree().create_timer(3.5, false).timeout.connect(e.queue_free)
 			_ev["nuage"] = k["nom"]
+
+
+func _ecart(a: float, b: float) -> float:
+	return wrapf(a - b, -length / 2.0, length / 2.0)
+
+
+var _ondes: Array = []
+
+
+## Anneau du klaxon : il grandit autour du kart et s'efface.
+func _onde(k: Dictionary) -> Dictionary:
+	var m := TorusMesh.new()
+	m.inner_radius = 0.86
+	m.outer_radius = 1.0
+	m.rings = 40
+	m.ring_segments = 6
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(1.0, 0.85, 0.3, 0.8)
+	return {"n": Jouet.pose(self, m, mat, false), "m": mat, "k": k, "t": 0.0}
+
+
+## Aimant : les pièces proches filent vers le kart, et celles des voisins aussi.
+func _aimanter(k: Dictionary, delta: float) -> void:
+	for e in _pieces:
+		if e["att"] <= 0.0 and absf(_ecart(e["d"], k["d"] + 9.0)) < 14.0:
+			e["att"] = 12.0
+			e["n"].visible = false
+			k["pieces"] = mini(k["pieces"] + 1, 10)
+			if k["moi"]:
+				_ev["piece"] = true
+	k["vol_t"] -= delta
+	if k["vol_t"] <= 0.0:
+		for q in karts:
+			if q["p"] != k["p"] and q["pieces"] > 0 and absf(_ecart(q["d"], k["d"])) < 13.0:
+				q["pieces"] -= 1
+				k["pieces"] = mini(k["pieces"] + 1, 10)
+				k["vol_t"] = 0.5
+				if k["moi"]:
+					_ev["piece"] = true
+				return
 
 
 func _devant(k: Dictionary) -> Variant:
@@ -672,6 +840,15 @@ func _toucher(k: Dictionary, par: Variant, vrille := true) -> bool:
 		if k["moi"]:
 			_ev["pare"] = true
 		return false
+	if vrille and k["obj"] == "ballons" and (not k["moi"] or k["obj_t"] <= 0.0):
+		# Les ballons qui tournent autour du kart encaissent le coup.
+		k["nb"] -= 1
+		if k["nb"] <= 0:
+			k["obj"] = ""
+		k["repit"] = 0.6
+		if k["moi"]:
+			_ev["pare"] = true
+		return false
 	if vrille:
 		k["vrille"] = 1.0
 		k["repit"] = 4.0
@@ -680,6 +857,9 @@ func _toucher(k: Dictionary, par: Variant, vrille := true) -> bool:
 		_ev["touche"] = par["nom"] if par != null and not par["moi"] else ""
 	elif par != null and par["moi"]:
 		_ev["bravo"] = k["nom"]
+	_ev.get_or_add("cris", []).append(["aie", k["p"], (k["n"] as Node3D).global_position])
+	if par != null:
+		_ev["cris"].append(["joie", par["p"], (par["n"] as Node3D).global_position])
 	_ev.get_or_add("boum", []).append((k["n"] as Node3D).global_position + Vector3.UP)
 	return true
 
@@ -707,7 +887,24 @@ func _maj_objets(delta: float) -> void:
 	for e in _tirs.duplicate():
 		e["vie"] -= delta
 		var cible = e["cible"]
-		if e["type"] == "abeille":
+		if e["type"] == "boomerang":
+			var de: Dictionary = e["de"]
+			e["t"] += delta
+			if e["t"] < 0.9:
+				e["d"] += 92.0 * delta
+				if cible != null:
+					e["x"] = move_toward(e["x"], cible["x"], 9.0 * delta)
+			else:
+				# Retour : il rattrape la main qui l'a lancé.
+				e["d"] = move_toward(e["d"] + de["v"] * delta, de["d"], 62.0 * delta)
+				e["x"] = move_toward(e["x"], de["x"], 14.0 * delta)
+				if absf(e["d"] - de["d"]) < 1.5:
+					if e["reste"] > 0 and de["obj"] == "" and de["fin"] <= 0.0:
+						de["obj"] = "boomerang"
+						de["nb"] = e["reste"]
+						de["obj_t"] = 0.8
+					e["vie"] = 0.0
+		elif e["type"] == "abeille":
 			e["d"] += 74.0 * delta
 			if cible != null:
 				e["x"] = move_toward(e["x"], cible["x"], 16.0 * delta)
@@ -718,17 +915,50 @@ func _maj_objets(delta: float) -> void:
 			if absf(e["x"]) > MUR:
 				e["x"] = signf(e["x"]) * MUR
 				e["vx"] = -signf(e["x"]) * minf(absf(e["vx"]) * 0.8, 40.0)
-		e["n"].transform = _sur(e["d"], e["x"], 1.0 + absf(sin(bob * 9.0)) * 0.5)
+		e["n"].transform = _sur(e["d"], e["x"], 1.0 + (absf(sin(bob * 9.0)) * 0.5 if e["type"] != "boomerang" else 0.3))
+		if e["type"] != "abeille":
+			e["n"].basis = e["n"].basis * (Basis(Vector3.UP, bob * 22.0) if e["type"] == "boomerang" else Basis(Vector3.RIGHT, -bob * 14.0))
 		var fini: bool = e["vie"] <= 0.0
 		for k in karts:
-			if fini or (k == e["de"] and (e["type"] == "abeille" or e["vie"] > 6.0)) or (e["type"] == "abeille" and cible != null and k != cible):
+			if fini or (k == e["de"] and (e["type"] != "ballon" or e["vie"] > 6.0)) or (e["type"] == "abeille" and cible != null and k != cible):
 				continue
 			if absf(wrapf(k["d"] - e["d"], -length / 2.0, length / 2.0)) < 2.2 and absf(k["x"] - e["x"]) < 2.0 and k["h"] < 2.5:
 				_toucher(k, e["de"])
-				fini = true
+				# Le boomerang traverse et continue ; les autres s'arrêtent là.
+				fini = e["type"] != "boomerang"
 		if fini:
 			e["n"].queue_free()
 			_tirs.erase(e)
+	for e in _ondes.duplicate():
+		e["t"] += delta * 2.2
+		e["n"].global_transform = Transform3D((e["k"]["n"] as Node3D).global_basis.orthonormalized() * Basis.from_scale(Vector3(1, 0.5, 1) * lerpf(1.5, 17.0, e["t"])), e["k"]["n"].global_position + Vector3.UP * 0.8)
+		e["m"].albedo_color.a = 0.8 * (1.0 - e["t"])
+		if e["t"] >= 1.0:
+			e["n"].queue_free()
+			_ondes.erase(e)
+	for e in _meteores.duplicate():
+		if e["t"] > 2.55 and e["t"] - delta <= 2.55:
+			_ev["siffle"] = _sur(e["d"], e["x"], 3.0).origin
+		e["t"] -= delta
+		var c: Dictionary = e["c"]
+		if e["t"] > 0.75:
+			# Il vise le premier, puis le point de chute se fige : freiner ou accélérer permet d'y échapper.
+			e["d"] = c["d"] + c["v"] * 0.75
+			e["x"] = c["x"]
+		e["rond"].transform = _sur(e["d"], e["x"], 0.08)
+		e["rond"].scale = Vector3.ONE * (1.0 + 0.12 * sin(bob * 16.0))
+		var t := _sur(e["d"], e["x"], 0.6)
+		var h := clampf(e["t"] / 1.1, 0.0, 1.0)
+		e["roc"].visible = e["t"] < 1.1
+		e["roc"].transform = Transform3D(t.basis * Basis(Vector3(1, 0.4, 0).normalized(), bob * 7.0) * Basis.from_scale(Vector3.ONE * 2.2), t.origin + Vector3(26, 70, 18) * h)
+		if e["t"] <= 0.0:
+			for k in karts:
+				if absf(_ecart(k["d"], e["d"])) < 7.0 and absf(k["x"] - e["x"]) < 7.0:
+					_toucher(k, e["de"])
+			_ev["impact"] = t.origin
+			e["rond"].queue_free()
+			e["roc"].queue_free()
+			_meteores.erase(e)
 
 
 # ------------------------------------------------------------------ rivaux
@@ -763,9 +993,19 @@ func _ia(k: Dictionary, delta: float) -> void:
 		_conduire(k, delta, signf(k1) if lance else clampf(voulu / (VOLANT * man), -1.0, 1.0), lance, absf(voulu) > 2.1)
 	if k["obj"] != "":
 		k["obj_t"] -= delta
-		if k["obj_t"] <= 0.0 and (not k["obj"] in ["fusee", "fusees"] or absf(k2) < 0.012):
+		if k["obj_t"] <= 0.0 and (not k["obj"] in ["fusee", "fusees"] or absf(k2) < 0.012) and (k["obj"] != "klaxon" or k["obj_t"] < -9.0 or _voisin(k)):
 			k["obj_t"] = randf_range(1.2, 2.5)
 			_utiliser(k)
+
+
+func _voisin(k: Dictionary) -> bool:
+	for q in karts:
+		if q["p"] != k["p"] and absf(_ecart(q["d"], k["d"])) < 11.0:
+			return true
+	for e in _tirs:
+		if e["de"]["p"] != k["p"] and absf(_ecart(e["d"], k["d"])) < 16.0:
+			return true
+	return false
 
 
 # ------------------------------------------------------------------ déroulement
@@ -858,6 +1098,14 @@ func _bousculer() -> void:
 				if a["com"] > 0.0 or b["com"] > 0.0:
 					_toucher(b if a["com"] > 0.0 else a, a if a["com"] > 0.0 else b)
 					continue
+				if (a["petit"] > 0.0) != (b["petit"] > 0.0):
+					# Un kart normal écrase un kart rétréci.
+					_toucher(a if a["petit"] > 0.0 else b, b if a["petit"] > 0.0 else a)
+				for w in [[a, b], [b, a]]:
+					if w[0]["obj"] == "ballons" and w[0]["obj_t"] <= 0.0 and w[1]["repit"] <= 0.0 and _toucher(w[1], w[0]):
+						w[0]["nb"] -= 1
+						if w[0]["nb"] <= 0:
+							w[0]["obj"] = ""
 				var s := signf(dx) if absf(dx) > 0.05 else 1.0
 				var e := (1.9 - absf(dx)) * 0.5
 				a["x"] -= s * e
@@ -874,6 +1122,10 @@ func _bousculer() -> void:
 
 
 func _afficher(delta: float) -> void:
+	if monde != null:
+		monde.maj(delta)
+	if sons != null:
+		sons.maj(delta)
 	for k in karts:
 		var n: Node3D = k["n"]
 		var t := _sur(k["d"], k["x"], maxf(k["h"], 0.0))
@@ -881,12 +1133,19 @@ func _afficher(delta: float) -> void:
 		var toupie: float = k["vrille"] * TAU * 1.7 if k["vrille"] > 0.0 else 0.0
 		var salto: float = (2.0 - k["figure"]) * TAU * 1.5 if k["figure"] > 1.33 else 0.0
 		var b := t.basis * Basis(Vector3.UP, -k["cap"] - k["vis"] + toupie + salto)
-		n.transform = Transform3D(b, t.origin)
+		k["taille"] = lerpf(k["taille"], 0.5 if k["petit"] > 0.0 else 1.0, clampf(delta * 7.0, 0.0, 1.0))
+		n.transform = Transform3D(b * Basis.from_scale(Vector3.ONE * k["taille"]), t.origin)
+		_montrer_objet(k)
 		var m: Dictionary = k["m"]
 		var tr := sin(bob * 40.0 + k["tick"]) * 0.012 * float(k["v"] > 1.0)
 		m["corps"].position.y = tr
 		m["corps"].rotation.z = -k["braq"] * 0.05 * clampf(k["v"] / 30.0, 0.0, 1.0)
 		m["pilote"].rotation.z = -k["braq"] * 0.2
+		m["volant"].rotation.y = -k["braq"] * 1.3
+		var feu: bool = k["elan"] > 0.0 or k["com"] > 0.0
+		m["flammes"].visible = feu
+		if feu:
+			m["flammes"].scale = Vector3(1, 1, 0.8 + 0.35 * absf(sin(bob * 37.0)))
 		m["pilote"].rotation.y = -k["braq"] * 0.25
 		for i in 4:
 			var r: Node3D = m["roues"][i]
@@ -897,6 +1156,30 @@ func _afficher(delta: float) -> void:
 		var herbe: bool = absf(k["x"]) > ROUTE and k["v"] > 8.0
 		f.emitting = (k["der"] != 0.0 or k["elan"] > 0.0 or herbe) and k["h"] < 0.4
 		f.color = Color(1.0, 0.8, 0.25) if k["elan"] > 0.0 else (def["sol"][1] if herbe else (ETINCELLES[pa - 1] if pa > 0 else Color(0.9, 0.9, 0.95)))
+
+
+## L'objet tenu se voit derrière chaque kart : on sait de qui se méfier. Les trois ballons tournent autour.
+func _montrer_objet(k: Dictionary) -> void:
+	var o: String = k["obj"] if k["obj_t"] <= 0.0 or not k["moi"] else ""
+	var nb: int = k["nb"] if o == "ballons" else 0
+	while k["orbite"].size() < nb:
+		k["orbite"].append(Jouet.pose(k["n"], _mesh["ballon"], null, false))
+	for i in k["orbite"].size():
+		var a: float = bob * 4.0 + TAU * i / 3.0
+		k["orbite"][i].visible = i < nb
+		k["orbite"][i].position = Vector3(cos(a) * 2.1, 0.8, sin(a) * 2.1)
+		k["orbite"][i].scale = Vector3.ONE * 0.75
+	if o == "ballons" or not _mesh.has(o):
+		o = ""
+	if o != k["porte_n"]:
+		k["porte_n"] = o
+		if k["porte"] == null:
+			k["porte"] = Jouet.pose(k["n"], null, null, false)
+			k["porte"].position = Vector3(0, 0.95, 1.9)
+			k["porte"].scale = Vector3.ONE * 0.55
+		k["porte"].mesh = _mesh[o] if o != "" else null
+	if o != "":
+		k["porte"].rotation.y = bob * 2.0
 
 
 func classement() -> Array:
@@ -916,6 +1199,8 @@ func lap() -> int:
 # ------------------------------------------------------------------ podium
 ## Fin du Grand Prix : les trois premiers sur un podium, à côté de la ligne de départ.
 func podium(ordre: Array) -> Transform3D:
+	if sons != null:
+		sons.silence()
 	phase = "podium"
 	var t := _sur(30.0, 0.0, 0.0)
 	var or_ := [Color("FFC93C"), Color("D5DBE8"), Color("D98E52")]

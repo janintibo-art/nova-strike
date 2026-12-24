@@ -350,4 +350,6 @@ if __name__ == "__main__":
     out("engine", engine_loop(), 0.7, fade=False)
     out("victoire", victoire(), 0.85)
     out("boss_phase", boss_phase())
+    import make_kart  # Coupe des karts : sons en pleine qualité, sans grain rétro
+    make_kart.bruitages()
     print("bruitages : ok")

@@ -147,6 +147,7 @@ func _make_race(root: Control) -> void:
 	_race_item = _label(_race, 40, Color(1, 1, 1))
 	_place(_race_item, Vector4(0.5, 0, 0.5, 0), Vector4(-500, 24, 500, 80))
 	_race_item.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_make_case()
 	# Petit plan du circuit (karts).
 	_carte = Control.new()
 	_place(_carte, Vector4(1, 0, 1, 0), Vector4(-300, 190, -40, 450))
@@ -156,7 +157,102 @@ func _make_race(root: Control) -> void:
 	_race.add_child(_carte)
 
 
+var _case: Panel
+var _case_mesh: MeshInstance3D
+var _case_vue: SubViewport
+var _creme: Control
+var _creme_t := 0.0
+
+
+## Case de l'objet tenu : il tourne en 3D dans sa propre petite scène.
+func _make_case() -> void:
+	_case = Panel.new()
+	_place(_case, Vector4(0.5, 0, 0.5, 0), Vector4(-82, 14, 82, 178))
+	_case.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.05, 0.07, 0.16, 0.55)
+	st.border_color = Color.WHITE
+	st.set_border_width_all(5)
+	st.set_corner_radius_all(34)
+	st.anti_aliasing = true
+	_case.add_theme_stylebox_override("panel", st)
+	_case.visible = false
+	_race.add_child(_case)
+	_case_vue = SubViewport.new()
+	_case_vue.size = Vector2i(224, 224)
+	_case_vue.own_world_3d = true
+	_case_vue.transparent_bg = true
+	_case_vue.msaa_3d = Viewport.MSAA_4X
+	_case_vue.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	_case.add_child(_case_vue)
+	var cam := Camera3D.new()
+	cam.fov = 38.0
+	cam.position = Vector3(0, 0.75, 3.3)
+	cam.rotation.x = -0.21
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color(0, 0, 0, 0)
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color(0.85, 0.9, 1.0)
+	e.ambient_light_energy = 0.55
+	cam.environment = e
+	_case_vue.add_child(cam)
+	var l := DirectionalLight3D.new()
+	l.rotation = Vector3(-0.8, 0.6, 0)
+	l.light_energy = 1.1
+	_case_vue.add_child(l)
+	_case_mesh = MeshInstance3D.new()
+	_case_mesh.material_override = Jouet.mat()
+	_case_vue.add_child(_case_mesh)
+	var img := TextureRect.new()
+	img.set_anchors_preset(Control.PRESET_FULL_RECT)
+	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	img.texture = _case_vue.get_texture()
+	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_case.add_child(img)
+	_creme = Control.new()
+	_creme.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_creme.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_creme.visible = false
+	_creme.draw.connect(_dessine_creme)
+	_race.add_child(_creme)
+	_race.move_child(_creme, 0)
+
+
+## Tarte reçue : de la crème sur l'écran, qui glisse et s'efface.
+func creme(duree: float) -> void:
+	_creme_t = duree
+	_creme.visible = true
+
+
+func _dessine_creme() -> void:
+	var t := _creme.size
+	var u := 5.0 - _creme_t
+	var a := clampf(_creme_t / 1.2, 0.0, 1.0) * (0.85 if not vr_mode else 0.6)
+	var r := RandomNumberGenerator.new()
+	r.seed = 4
+	for passe in 2:
+		r.seed = 4
+		for i in 8:
+			# Le milieu bas reste dégagé : on devine toujours la route.
+			var cx := r.randf_range(0.08, 0.92)
+			var cy := r.randf_range(0.06, 0.42) if absf(cx - 0.5) < 0.22 else r.randf_range(0.08, 0.8)
+			var ray := r.randf_range(0.04, 0.075) * t.x
+			var p := Vector2(cx * t.x, cy * t.y + u * u * r.randf_range(2.0, 7.0))
+			var c := Color(1.0, 0.93, 0.84, a) if passe == 0 else Color(1.0, 0.985, 0.95, a)
+			var e := 1.0 if passe == 0 else 0.82
+			_creme.draw_circle(p, ray * e, c)
+			for j in 6:
+				var an := TAU * j / 6.0 + i
+				_creme.draw_circle(p + Vector2(cos(an), sin(an)) * ray * 0.85, ray * r.randf_range(0.3, 0.5) * e, c)
+
+
 func show_race(on: bool, combat: bool = false) -> void:
+	_case.visible = false
+	_creme.visible = false
+	_creme_t = 0.0
+	_race_item.offset_top = 24.0
+	_race_item.offset_bottom = 80.0
 	_race.visible = on
 	_race_combat = combat
 	_race_item.visible = combat
@@ -227,6 +323,8 @@ func show_kart(plan: PackedVector3Array) -> void:
 		_carte_ligne.append(_carte_t * Vector2(plan[i].x, plan[i].z))
 	_carte_ligne.append(_carte_ligne[0])
 	_carte.visible = true
+	_race_item.offset_top = 180.0
+	_race_item.offset_bottom = 230.0
 
 
 func _dessine_carte() -> void:
@@ -246,6 +344,19 @@ func update_kart(t: Dictionary) -> void:
 	_race_turbo_label.modulate = t["jauge_c"]
 	_race_item.text = t["objet"]
 	_race_item.modulate = t["objet_c"]
+	var m: Mesh = t["mesh"]
+	_case.visible = m != null
+	if m != null:
+		_case_mesh.mesh = m
+		_case_mesh.rotation = Vector3(0.12, Time.get_ticks_msec() * 0.0022, 0)
+		var taille := m.get_aabb().size.length()
+		_case_mesh.scale = Vector3.ONE * (2.05 / maxf(taille, 0.1))
+		_case_mesh.position = -(_case_mesh.basis * m.get_aabb().get_center())
+		(_case.get_theme_stylebox("panel") as StyleBoxFlat).border_color = t["objet_c"]
+	if _creme_t > 0.0:
+		_creme_t -= get_process_delta_time()
+		_creme.visible = _creme_t > 0.0
+		_creme.queue_redraw()
 	_carte_karts = t["carte"]
 	_carte.queue_redraw()
 
