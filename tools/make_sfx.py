@@ -234,6 +234,20 @@ def coin():
     return s
 
 
+def note_sonara():
+    """Note de cristal accordée sur le la 440 : le jeu change sa vitesse pour suivre la mélodie."""
+    n = int(0.55 * RATE)
+    s = osc("sine", 440.0, n) + osc("sine", 880.0, n) * 0.4 * env_exp(n, 9) + osc("tri", 1760.0, n) * 0.15 * env_exp(n, 22)
+    return s * env_exp(n, 7)
+
+
+def gong_sonara():
+    n = int(1.6 * RATE)
+    s = sum(osc("sine", 110.0 * k, n) * env_exp(n, 2.0 + k * 0.7) / (1 + 0.4 * k) for k in (1, 2.0, 2.76, 4.07, 5.4))
+    s += filt(noise(n), "bp", 2400, 1.0) * env_exp(n, 18) * 0.5
+    return reverb(s, 0.2)
+
+
 def buy():
     """Achat validé : arpège montant brillant."""
     return arpeggio([67, 71, 74, 79, 83, 86], 0.045, "square", 9.0, 0.5)
@@ -328,6 +342,8 @@ if __name__ == "__main__":
     out("whoosh", whoosh(), 0.8)
     out("roll", roll(), 0.8)
     out("coin", coin(), 0.7)
+    out("note", note_sonara(), 0.7)
+    out("gong", gong_sonara(), 0.85)
     out("buy", buy())
     out("deny", deny(), 0.7)
     out("menu", menu(), 0.6)

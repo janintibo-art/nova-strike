@@ -2,7 +2,7 @@
 
 Utilisation : python tools/make_music.py
 Produit assets/music/titre.wav, combat.wav, boss.wav, course.wav, feerie.wav, feerie_boss.wav,
-affiche.wav, affiche_nuit.wav et affiche_boss.wav (stéréo 44,1 kHz, boucles sans coupure).
+affiche.wav, affiche_nuit.wav, affiche_boss.wav et sonara_1 à 3.wav (stéréo 44,1 kHz, boucles sans coupure).
 
 Comme un « tracker » de l'époque : quatre voix (batterie, basse, accords en arpèges
 rapides, mélodie en onde carrée), panoramique gauche/droite marqué, son 8 bits
@@ -748,7 +748,174 @@ def compose_zenith(tr, off):
     _chant(lambda t, n, d, g: tr.cuivres(t, (n, n - 5, n - 12), d, g), tr, off + 24, CHANT_Z, 0, 0.95)
 
 
+# ------------------------------------------------------------------ Sonara : musique électronique
+class Onde(Tracker):
+    """Son électronique moderne et large : nappes qui respirent avec la grosse caisse, basse ronde, synthé clair."""
+
+    def __init__(self, bpm, bars):
+        super().__init__(bpm, bars)
+        self.nappe_g = np.zeros_like(self.drums)
+        self.nappe_d = np.zeros_like(self.drums)
+        self.coups = []
+
+    def gros(self, time, g=1.0):
+        self.kick(time, g)
+        self.coups.append(time)
+
+    def nappe(self, time, notes, dur, g=1.0, clair=1400):
+        m = int(dur * RATE)
+        for n in notes:
+            a, b = supersaw(float(midi(n)), m, 5, 0.008, stereo=True)
+            e = env_adsr(m, 0.12, 0.2, 0.85, 0.15) * 0.07 * g
+            add_at(self.nappe_g, time, filt(a, "lp", clair) * e)
+            add_at(self.nappe_d, time, filt(b, "lp", clair) * e)
+
+    def ronde(self, time, note, dur, g=1.0):
+        m = int(dur * RATE)
+        tt = np.arange(m) / RATE
+        f = float(midi(note))
+        s = osc("sine", f, m) + filt(osc("saw", f, m), "lp", 180 + 900 * np.exp(-tt * 14), 1.6) * 0.6
+        add_at(self.bass, time, s * env_adsr(m, 0.004, 0.08, 0.75, 0.03) * 0.42 * g)
+
+    def perle(self, time, note, g=1.0):
+        m = int(0.28 * RATE)
+        s = osc("tri", float(midi(note)), m) * env_exp(m, 13) + osc("sine", float(midi(note + 12)), m) * env_exp(m, 20) * 0.4
+        add_at(self.arp, time, s * 0.13 * g)
+
+    def chante(self, time, note, dur, g=1.0):
+        m = int(max(dur, 0.12) * RATE)
+        tt = np.arange(m) / RATE
+        f = float(midi(note)) * (1 + 0.006 * np.sin(2 * np.pi * 5.5 * tt) * np.clip((tt - 0.2) * 4, 0, 1))
+        a = supersaw(f, m, 3, 0.006)
+        s = filt(a, "lp", 1300 + 4200 * np.exp(-tt * 9), 1.1) + osc("sine", f, m) * 0.5
+        add_at(self.lead, time, s * env_adsr(m, 0.006, 0.1, 0.65, min(0.08, dur / 3)) * 0.2 * g)
+
+    def render(self, verb=0.16):
+        # Les nappes s'effacent à chaque coup de grosse caisse : tout le morceau respire.
+        creux = np.ones_like(self.drums)
+        k = int(0.24 * RATE)
+        forme = np.linspace(0.3, 1.0, k) ** 0.8
+        for t in self.coups:
+            i = int(t * RATE)
+            if 0 <= i < len(creux) - k:
+                creux[i:i + k] = np.minimum(creux[i:i + k], forme)
+        echo = delay(self.lead, self.beat * 0.75, 0.35, 0.3)
+        perles = delay(self.arp, self.beat * 0.5, 0.4, 0.35)
+        centre = self.drums * 0.95 + self.bass * creux + self.fx * 0.6
+        left = centre + self.nappe_g * creux + echo * 0.8 + perles * 0.55
+        right = centre + self.nappe_d * creux + echo * 0.8 + perles
+        left = reverb(left, verb, 1.1, 5000)
+        right = reverb(right, verb, 1.17, 5000)
+        n = int(self.length * RATE)
+        return drive(left[n:2 * n], 1.25), drive(right[n:2 * n], 1.25)
+
+
+# Mélodies par phrases de quatre mesures (16 temps) : (note, durée) ; None = silence.
+_ = None
+SONARA = {
+    # la mineur, 120 à la noire : calme, chantant
+    "sonara_1": {
+        "bpm": 120, "racines": [57, 53, 60, 55, 57, 53, 50, 52], "types": [MIN, MAJ, MAJ, MAJ, MIN, MAJ, MIN, MAJ], "style": "calme",
+        "A": [(69, 2), (72, 1), (76, 1), (77, 2), (76, 1), (72, 1), (79, 2), (76, 1), (72, 1), (74, 2), (71, 1), (67, 1)],
+        "B": [(69, 1), (72, 1), (76, 1), (81, 1), (77, 1.5), (76, .5), (72, 2), (74, 1), (77, 1), (81, 1), (77, 1), (76, 2), (80, 1), (_, 1)],
+        "C": [(81, 1.5), (79, .5), (76, 1), (72, 1), (77, 1.5), (76, .5), (72, 1), (69, 1), (76, 1), (79, 1), (84, 1), (79, 1), (79, 1.5), (74, .5), (71, 2)],
+        "D": [(76, .5), (72, .5), (69, 1), (72, 1), (76, 1), (77, 1), (72, 1), (69, 1), (72, 1), (74, 1), (77, 1), (81, 1), (77, 1), (76, 1), (71, 1), (68, 2)],
+        "plan": "ABABCDCD"},
+    # ré mineur, 150 : nerveux
+    "sonara_2": {
+        "bpm": 150, "racines": [50, 58, 53, 60, 50, 58, 55, 57], "types": [MIN, MAJ, MAJ, MAJ, MIN, MAJ, MIN, MAJ], "style": "pompe",
+        "A": [(74, 1), (77, .5), (74, .5), (81, 1), (77, 1), (74, 1), (77, .5), (74, .5), (82, 1), (77, 1), (72, 1), (77, .5), (72, .5), (81, 1), (77, 1), (76, 1), (79, 1), (84, 1), (79, 1)],
+        "B": [(74, 1), (81, 1), (77, .5), (76, .5), (74, 1), (74, 1), (82, 1), (81, .5), (77, .5), (74, 1), (79, 1), (82, 1), (79, .5), (77, .5), (74, 1), (73, 1), (76, 1), (81, 2)],
+        "C": [(86, 1), (84, .5), (81, .5), (77, 1), (81, 1), (82, 1), (81, .5), (77, .5), (74, 1), (77, 1), (84, 1), (81, .5), (77, .5), (72, 1), (77, 1), (79, 1), (76, .5), (79, .5), (84, 2)],
+        "D": [(81, .5), (77, .5), (74, 1), (77, 1), (81, 1), (82, .5), (77, .5), (74, 1), (77, 1), (82, 1), (82, .5), (79, .5), (74, 1), (79, 1), (82, 1), (81, 1), (76, 1), (73, 1), (_, 1)],
+        "plan": "ABABCDCD"},
+    # mi mineur, 174 : batterie brisée, mélodie ample
+    "sonara_3": {
+        "bpm": 174, "racines": [52, 48, 55, 50, 52, 48, 57, 59], "types": [MIN, MAJ, MAJ, MAJ, MIN, MAJ, MIN, MAJ], "style": "brise",
+        "A": [(76, 1.5), (79, 1.5), (83, 1), (79, 1.5), (76, 1.5), (72, 1), (74, 1.5), (79, 1.5), (83, 1), (81, 1.5), (78, 1.5), (74, 1)],
+        "B": [(76, 1), (79, 1), (83, 1), (88, 1), (84, 1.5), (83, 1.5), (79, 1), (84, 1), (81, 1), (76, 1), (81, 1), (83, 1.5), (78, 1.5), (75, 1)],
+        "C": [(88, 1), (86, 1), (83, 1), (79, 1), (84, 1), (83, 1), (79, 1), (76, 1), (83, 1), (79, 1), (74, 1), (79, 1), (81, 1), (78, 1), (74, 1), (78, 1)],
+        "D": [(83, 1), (79, 1), (76, 1), (79, 1), (84, 1), (79, 1), (76, 1), (72, 1), (76, 1), (81, 1), (84, 1), (81, 1), (83, 1.5), (81, .5), (78, 1), (75, 1)],
+        "plan": "ABABCDCD"},
+}
+
+
+def chant_sonara(nom):
+    """Toute la mélodie du morceau : [(temps, note, durée)] sur 32 mesures. Le jeu en fait sa route de notes."""
+    s = SONARA[nom]
+    r = []
+    for i, lettre in enumerate(s["plan"]):
+        t = i * 16.0
+        for note, dur in s[lettre]:
+            if note is not None:
+                r.append((t, note, dur))
+            t += dur
+        assert abs(t - (i + 1) * 16.0) < 1e-6, (nom, lettre, t)
+    return r
+
+
+def ecrire_partitions():
+    """Écrit scripts/partitions.gd : à relancer si une mélodie change."""
+    path = os.path.join(OUT, "..", "..", "scripts", "partitions.gd")
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("class_name Partitions\nextends RefCounted\n## Écrit par « python tools/make_music.py partitions » : les mélodies de Sonara, [temps, note].\n\n")
+        f.write("const TEMPS := 128.0\nconst CHANTS := {\n")
+        for nom in SONARA:
+            f.write('\t"%s": [%s],\n' % (nom, ", ".join("[%g, %d]" % (t, n) for t, n, _d in chant_sonara(nom))))
+        f.write("}\n")
+    print("partitions : ok")
+
+
+def compose_sonara(tr, off, nom):
+    s = SONARA[nom]
+    style = s["style"]
+    for bar in range(32):
+        b = off + bar
+        root, q = s["racines"][bar % 8], s["types"][bar % 8]
+        accord = [root + iv for iv in q]
+        fort = bar >= 16
+        tr.nappe(tr.t(b), accord + [root + 12], tr.beat * 4, 1.0 if fort else 0.8, 2200 if fort else 1200)
+        for k in range(4):
+            if style != "brise":
+                tr.gros(tr.t(b, k * 4), 0.95)
+                tr.hat(tr.t(b, k * 4 + 2), 0.8, True)
+            if k % 2 == 1:
+                tr.snare(tr.t(b, k * 4), 0.8)
+        if style == "brise":
+            for k in (0, 10):
+                tr.gros(tr.t(b, k), 1.0)
+            for k in (7, 9, 15):
+                tr.snare(tr.t(b, k), 0.22)
+        for k in range(16):
+            if style != "calme" or fort:
+                tr.hat(tr.t(b, k), 0.45 if k % 2 == 0 else 0.25)
+        if style == "calme":
+            for k, iv in ((0, 0), (6, 0), (8, 7), (14, 12)):
+                tr.ronde(tr.t(b, k), root - 24 + iv, tr.step * 2.6)
+        elif style == "pompe":
+            for k in range(16):
+                if k % 4:
+                    tr.ronde(tr.t(b, k), root - 24 + (12 if k % 4 == 3 else 0), tr.step * 0.9, 0.9)
+        else:
+            for k, iv, d in ((0, 0, 6), (6, 0, 3), (10, 7, 3), (13, 12, 3)):
+                tr.ronde(tr.t(b, k), root - 24 + iv, tr.step * d * 0.95, 1.1)
+        for k in range(8 if style == "calme" and not fort else 16):
+            pas = 2 if style == "calme" and not fort else 1
+            tr.perle(tr.t(b, k * pas), accord[k % 3] + 12 + 12 * ((k // 3) % 2), 0.8)
+        if bar % 8 == 7:
+            tr.fill(b)
+        if bar in (0, 16):
+            tr.crash(tr.t(b))
+    tr.riser(off + 14, 8)
+    for t, note, dur in chant_sonara(nom):
+        # Le même calcul de temps que le jeu : chaque note tombe exactement sur la route.
+        tr.chante(tr.t(off) + t * tr.beat, note, dur * tr.beat * 0.92)
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["partitions"]:
+        ecrire_partitions()
+        sys.exit()
     # « python tools/make_music.py affiche affiche_boss » ne refait que ces morceaux.
     choix = sys.argv[1:]
     np.random.seed(9)
@@ -780,5 +947,13 @@ if __name__ == "__main__":
         sw = Swing(bpm, bars, 4, 0.6 if bpm > 170 else 0.65)
         twice(sw, fn)
         left, right = sw.render()
+        save_wav(os.path.join(OUT, name + ".wav"), left, right, 0.88)
+        print("musique", name, "%.1f s" % (len(left) / RATE))
+    for name in SONARA:
+        if choix and name not in choix:
+            continue
+        on = Onde(SONARA[name]["bpm"], 32)
+        twice(on, lambda tr, off: compose_sonara(tr, off, name))
+        left, right = on.render()
         save_wav(os.path.join(OUT, name + ".wav"), left, right, 0.88)
         print("musique", name, "%.1f s" % (len(left) / RATE))

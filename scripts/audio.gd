@@ -21,7 +21,7 @@ var _duck_tween: Tween
 ## Fondu de musique en cours : arrêté avant d'en lancer un autre, sinon l'ancien
 ## fondu finissait par couper la nouvelle musique (plus de musique après une mort / un menu).
 var _music_tween: Tween
-const MUSIC_TRACKS := ["titre", "combat", "boss", "course", "feerie", "feerie_boss", "affiche", "affiche_nuit", "affiche_boss"]
+const MUSIC_TRACKS := ["titre", "combat", "boss", "course", "feerie", "feerie_boss", "affiche", "affiche_nuit", "affiche_boss", "sonara_1", "sonara_2", "sonara_3"]
 var _music_cache := {}
 var music_on := true
 
@@ -186,6 +186,7 @@ func music(track: String, fade: float = 1.5) -> void:
 	_music_a = _music_b
 	_music_b = old
 	_music_a.stream = stream
+	_music_a.stream_paused = false
 	_music_a.volume_db = -40.0
 	_music_a.play()
 	var fading := _music_b
@@ -195,6 +196,28 @@ func music(track: String, fade: float = 1.5) -> void:
 	_music_tween.chain().tween_callback(func():
 		if fading != _music_a:
 			fading.stop())
+
+
+## Relance un morceau depuis son début (Sonara : la route est calée sur la musique).
+func depuis_debut(track: String) -> void:
+	music("", 0.0)
+	music(track, 0.05)
+	_latence = AudioServer.get_output_latency()
+
+
+var _latence := 0.0
+
+
+## Ce que l'on entend en ce moment : (position, durée) en secondes ; durée 0 si rien ne joue.
+func lecture() -> Vector2:
+	if not _music_a.playing or _music_a.stream == null:
+		return Vector2.ZERO
+	return Vector2(_music_a.get_playback_position() + AudioServer.get_time_since_last_mix() - _latence, _music_a.stream.get_length())
+
+
+## Pendant la pause dans Sonara, la musique s'arrête aussi : sinon elle partirait sans le vaisseau.
+func figer(on: bool) -> void:
+	_music_a.stream_paused = on
 
 
 ## Baisse brièvement la musique (grosse explosion, mort du joueur).

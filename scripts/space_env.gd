@@ -838,6 +838,37 @@ func set_race(on: bool) -> void:
 		position = Vector3.ZERO
 
 
+## SONARA : ciel noir à échos, plus de planètes. apply_sector remet tout en sortant.
+var _son_ciel: ShaderMaterial
+var _sonara := false
+
+
+func set_sonara(on: bool) -> void:
+	if on == _sonara:
+		return
+	_sonara = on
+	if not on:
+		_env.ambient_light_energy = 0.55
+		apply_sector(0)
+		return
+	if _son_ciel == null:
+		_son_ciel = ShaderMaterial.new()
+		_son_ciel.shader = preload("res://shaders/sonara_ciel.gdshader")
+	_env.sky.sky_material = _son_ciel
+	# Le cockpit reste lisible dans le noir, où que regarde la route.
+	_env.ambient_light_color = Color(0.6, 0.65, 1.0)
+	_env.ambient_light_energy = 1.6
+	for p in planets:
+		p.visible = false
+
+
+func sonara_pouls(p: float, t: float, s: float) -> void:
+	if _son_ciel != null:
+		_son_ciel.set_shader_parameter("pouls", p)
+		_son_ciel.set_shader_parameter("temps", t)
+		_son_ciel.set_shader_parameter("silence", s)
+
+
 func apply_quality(q: int, vr: bool = false) -> void:
 	var changed := q != quality
 	quality = q

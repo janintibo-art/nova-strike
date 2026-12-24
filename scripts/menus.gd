@@ -137,6 +137,27 @@ func add_race_result(id: String, time: float, place: int, lap: float) -> bool:
 	return new_time
 
 
+## Range un résultat de Sonara ; rend vrai si c'est un nouveau record.
+func add_sonara(s: Sonara) -> bool:
+	var id: String = s.def["id"]
+	var r: Dictionary = race_records.get(id, {})
+	var mieux: bool = (s.reussi or s.mode == "fuite") and s.score > int(r.get("score", 0))
+	if mieux:
+		r["score"] = s.score
+		r["rang"] = s.rang() if s.mode == "pulsation" else ""
+	if s.mode == "carrefours" and s.reussi:
+		var lieux: Array = r.get("lieux", [])
+		if not lieux.has(s.destination):
+			lieux.append(s.destination)
+		r["lieux"] = lieux
+	if not r.is_empty():
+		race_records[id] = r
+	var cfg := ConfigFile.new()
+	cfg.set_value("course", "records", race_records)
+	cfg.save(RACE_PATH)
+	return mieux
+
+
 static func medal(place: int) -> String:
 	match place:
 		1: return "OR"
@@ -188,7 +209,7 @@ func open(id: String) -> void:
 	if game.xr_active:
 		help = "Stick : choisir et régler   Gâchette : valider   Bouton B : retour"
 	hud.open_menu(_title(), help)
-	hud.set_menu_shift(172.0 if id == "title" else 0.0)
+	hud.set_menu_shift(112.0 if id == "title" else 0.0)
 	refresh()
 
 
@@ -206,6 +227,8 @@ func _title() -> String:
 		"over": return "GAME OVER"
 		"ending": return "VICTOIRE !"
 		"arsenal": return "ARSENAL"
+		"sonara": return "SONARA, LE MONDE-MUSIQUE"
+		"sonara_fin": return (game.race as Sonara).bilan()[0] if game.race is Sonara else "SONARA"
 		"course": return "COURSE  -  CHOIX DU CIRCUIT"
 		"course_fin": return "ARRIVÉE  -  " + Race.CIRCUITS[game.race_index]["name"]
 		"shop": return "BOUTIQUE  -  SECTEUR %d TERMINÉ" % game.shown_sector
@@ -223,6 +246,11 @@ func _header() -> String:
 			return "SCORE %d" % game.score
 		"shop": return "CRÉDITS : %d" % game.credits
 		"arsenal": return "Choisis ton arme spéciale pour le secteur %d" % (game._sector_of(game.wave + 1) + 1)
+		"sonara": return "Trois façons de jouer  -  cinq routes qui changent de forme"
+		"sonara_fin":
+			if not game.race is Sonara:
+				return ""
+			return "SCORE %d%s" % [game.race.score, "   NOUVEAU RECORD !" if race_new_record else ""]
 		"course": return "%d tours contre 5 pilotes  -  Turbo : gâchette / Espace / A" % Race.LAPS
 		"course_fin":
 			if game.race == null:
@@ -242,7 +270,7 @@ func _row(text: String, mid: String = "", right: String = "", ok: bool = true) -
 func _rows() -> Array:
 	match current:
 		"title":
-			var r := [_row("JOUER"), _row("LUMÉRIA, PLANÈTE FÉERIQUE"), _row("AÉROPOLIS, LA CITÉ-AFFICHE"), _row("COURSE"), _row("OPTIONS"), _row("MEILLEURS SCORES")]
+			var r := [_row("JOUER"), _row("LUMÉRIA, PLANÈTE FÉERIQUE"), _row("AÉROPOLIS, LA CITÉ-AFFICHE"), _row("SONARA, LE MONDE-MUSIQUE"), _row("COURSE"), _row("OPTIONS"), _row("MEILLEURS SCORES")]
 			if not OS.has_feature("mobile"):
 				r.append(_row("QUITTER"))
 			return r
@@ -260,7 +288,7 @@ func _rows() -> Array:
 			]
 		"pause":
 			if game.state == "race":
-				return [_row("REPRENDRE"), _row("RECOMMENCER LA COURSE"), _row("OPTIONS"), _row("QUITTER LA COURSE")]
+				return [_row("REPRENDRE"), _row("RECOMMENCER"), _row("OPTIONS"), _row("QUITTER SONARA" if game.race is Sonara else "QUITTER LA COURSE")]
 			return [_row("REPRENDRE"), _row("OPTIONS"), _row("QUITTER LA PARTIE")]
 		"course":
 			var r := []
@@ -275,6 +303,20 @@ func _rows() -> Array:
 				r.append(_row(c["name"], "NIVEAU %d/5" % c["stars"], right))
 			r.append(_row("RETOUR"))
 			return r
+		"sonara":
+			var r := []
+			for m in Sonara.MODES:
+				var rec: Dictionary = race_records.get(m["id"], {})
+				var droite := "--"
+				if rec.has("score"):
+					droite = ("%d m" if m["mode"] == "fuite" else "%d") % int(rec["score"])
+					if rec.get("rang", "") != "":
+						droite = rec["rang"] + "   " + droite
+				r.append(_row(m["name"], "NIVEAU %d/5" % m["stars"], droite))
+			r.append(_row("RETOUR"))
+			return r
+		"sonara_fin":
+			return [_row("REJOUER"), _row("AUTRE VOYAGE"), _row("MENU PRINCIPAL")]
 		"course_fin":
 			return [_row("REJOUER"), _row("CIRCUIT SUIVANT"), _row("CHOIX DU CIRCUIT"), _row("MENU PRINCIPAL")]
 		"over":
@@ -318,6 +360,16 @@ func _desc() -> String:
 		"arsenal":
 			var keys := "Gâchette : choisir. En jeu : bouton Y de la manette gauche." if game.xr_active else "En jeu : E au clavier, Y à la manette, bouton SPÉCIAL au doigt."
 			return Specials.LIST[sel]["desc"] + "  " + keys
+		"sonara":
+			if sel >= Sonara.MODES.size():
+				return "Retour au menu principal."
+			var d: String = Sonara.MODES[sel]["desc"]
+			if Sonara.MODES[sel]["mode"] == "carrefours":
+				var vus: Array = race_records.get("son_carrefours", {}).get("lieux", [])
+				d += "  Lieux découverts : %d / 3." % vus.size()
+			return d
+		"sonara_fin":
+			return (game.race as Sonara).bilan()[1] if game.race is Sonara else ""
 		"course":
 			if sel >= Race.CIRCUITS.size():
 				return "Retour au menu principal."
@@ -348,6 +400,8 @@ func _desc() -> String:
 			if sel == 2:
 				return "Une ville géante dessinée comme une affiche des années 30 : gratte-ciel d'or, colosses qui te suivent du regard et big band. Réveille le Colosse Zénith !"
 			if sel == 3:
+				return "Un monde noir où seul le son se voit : attrape la mélodie, choisis ta route aux carrefours ou fuis le Silence. Trois nouveaux modes de jeu !"
+			if sel == 4:
 				return "Mode COURSE : 6 circuits de folie et 3 grandes courses de combat (armes et pièges sur la route), 3 tours contre 5 pilotes."
 			return "Déplacement : flèches ou ZQSD   Tir : Espace   Super tir : B   Spécial : E   Tonneau : R   Vue : V   Pause : Échap"
 	return ""
@@ -411,12 +465,13 @@ func activate(dir: int) -> void:
 					game.first_sector = SpaceEnv.FIRST_CITY
 					close()
 					game.start_from_menu()
-				3: game.open_race_select()
-				4: open("options")
-				5:
+				3: game.open_sonara_select()
+				4: game.open_race_select()
+				5: open("options")
+				6:
 					last_rank = -1
 					open("scores")
-				6: get_tree().quit()
+				7: get_tree().quit()
 		"options":
 			_change_option(dir)
 		"pause":
@@ -441,6 +496,21 @@ func activate(dir: int) -> void:
 			else:
 				audio.play_ui("start", -4.0)
 				game.start_race(sel)
+		"sonara":
+			if dir != 0:
+				return
+			if sel >= Sonara.MODES.size():
+				back()
+			else:
+				audio.play_ui("start", -4.0)
+				game.start_sonara(sel)
+		"sonara_fin":
+			if dir != 0:
+				return
+			match sel:
+				0: game.start_sonara(game.sonara_index)
+				1: game.open_sonara_select()
+				2: game.show_title()
 		"course_fin":
 			if dir != 0:
 				return
@@ -531,8 +601,14 @@ func back() -> void:
 				get_tree().quit()
 		"course":
 			open("title")
+			sel = 4
+			refresh()
+		"sonara":
+			open("title")
 			sel = 3
 			refresh()
+		"sonara_fin":
+			game.open_sonara_select()
 		"course_fin":
 			game.open_race_select()
 

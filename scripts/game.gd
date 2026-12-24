@@ -130,6 +130,7 @@ var _race_cam_off := Vector2.ZERO
 var _race_roll_held := false
 var _race_rumble := 0.0
 var _capture_race := -1
+var _capture_sonara := -1
 var _capture_race_skip := 0.0
 var _race_item_request := false
 var _race_item_held := true
@@ -192,6 +193,8 @@ func _ready() -> void:
 
 	if capture_dir != "" and _capture_menu != "":
 		_capture_menus()
+	elif capture_dir != "" and _capture_sonara >= 0:
+		start_sonara(_capture_sonara)
 	elif capture_dir != "" and _capture_race >= 0:
 		start_race(_capture_race)
 	elif capture_dir != "":
@@ -335,6 +338,8 @@ func _parse_args() -> void:
 			_capture_shop_at = float(arg.substr(10))
 		elif arg.begins_with("--race="):
 			_capture_race = int(arg.substr(7))
+		elif arg.begins_with("--sonara="):
+			_capture_sonara = int(arg.substr(9))
 		elif arg.begins_with("--race-skip="):
 			_capture_race_skip = float(arg.substr(12))
 	if capture_dir != "" and capture_times.is_empty():
@@ -867,19 +872,25 @@ func pause() -> void:
 		return
 	get_tree().paused = true
 	_beam_sound.stream_paused = true
+	if race is Sonara:
+		audio.figer(true)
 	menus.open("pause")
 
 
 func resume() -> void:
 	get_tree().paused = false
 	_beam_sound.stream_paused = false
+	audio.figer(false)
 	menus.close()
 
 
 func abandon() -> void:
 	resume()
 	if state == "race":
-		open_race_select()
+		if race is Sonara:
+			open_sonara_select()
+		else:
+			open_race_select()
 		return
 	_game_over()
 
@@ -2203,6 +2214,8 @@ func _capture_menus() -> void:
 			open_race_select()
 			menus.sel = 3
 			menus.refresh()
+		"sonara":
+			open_sonara_select()
 		"titre":
 			menus.sel = 1
 			menus.refresh()
@@ -2452,12 +2465,66 @@ func open_race_select() -> void:
 	menus.refresh()
 
 
+func open_sonara_select() -> void:
+	if race != null:
+		_end_race()
+		show_title()
+	menus.open("sonara")
+	menus.sel = sonara_index
+	menus.refresh()
+
+
+var sonara_index := 0
+
+
+## Entre dans Sonara : même pilotage que la course, mais la route se dessine devant le vaisseau.
+func start_sonara(index: int) -> void:
+	_vider_scene()
+	sonara_index = index
+	hud.show_stats(false)
+	hud.show_race(true, false)
+	env.apply_sector(0)
+	env.set_warp(0.0)
+	env.set_race(true)
+	env.set_sonara(true)
+	var s := Sonara.new()
+	s.game = self
+	race = s
+	add_child(s)
+	s.preparer(index, menus.difficulty, xr_active and menus.vr_mode == 0)
+	_silhouette(player._model, s.mat_objet("vaisseau", Color(0.75, 0.95, 1.0), 0.02, 1.5))
+	_entrer_piste()
+	var info: Dictionary = Sonara.MODES[index]
+	hud.message(info["name"].get_slice(" : ", 1), info["name"].get_slice(" : ", 0), 2.6)
+	audio.music("", 0.8)
+	audio.play_ui("wave_start", -4.0, 0.8)
+
+
+## Le vaisseau devient une silhouette tracée à la lumière ; m = null lui rend ses couleurs.
+func _silhouette(n: Node, m: Material) -> void:
+	if n is MeshInstance3D:
+		if m != null and not n.has_meta("avant_sonara"):
+			n.set_meta("avant_sonara", [n.material_override])
+			n.material_override = m
+		elif m == null and n.has_meta("avant_sonara"):
+			n.material_override = n.get_meta("avant_sonara")[0]
+			n.remove_meta("avant_sonara")
+	for ch in n.get_children():
+		_silhouette(ch, m)
+
+
 ## Lance une course : décor du circuit, piste, rivaux, compte à rebours.
 func start_race(index: int) -> void:
+	_vider_scene()
+	race_index = index
+	_preparer_course(index)
+
+
+## Range tout ce qui reste d'une partie avant une course ou Sonara.
+func _vider_scene() -> void:
 	_end_race()
 	get_tree().paused = false
 	menus.close()
-	race_index = index
 	specials.stop()
 	for e in enemies:
 		e.queue_free()
@@ -2481,6 +2548,9 @@ func start_race(index: int) -> void:
 		o.queue_free()
 	options.clear()
 	hud.boss_bar.visible = false
+
+
+func _preparer_course(index: int) -> void:
 	hud.show_stats(false)
 	hud.show_race(true, Race.CIRCUITS[index].get("combat", false))
 	var info: Dictionary = Race.CIRCUITS[index]
@@ -2499,6 +2569,14 @@ func start_race(index: int) -> void:
 		for rv in race.rivals:
 			rv["dist"] += _capture_race_skip + 20.0
 			rv["speed"] = Race.CRUISE
+	_entrer_piste()
+	if _capture_race_skip <= 0.0:
+		hud.message(info["name"], "%d tours contre 5 pilotes" % Race.LAPS, 2.6)
+	audio.music("course", 1.0)
+	audio.play_ui("wave_start", -4.0, 0.8)
+
+
+func _entrer_piste() -> void:
 	state = "race"
 	player.visible = true
 	player.invulnerable = 0.0
@@ -2510,15 +2588,15 @@ func start_race(index: int) -> void:
 		camera.global_position = race.point(race.dist - 12.0, race.offset + Vector2(0, 3.0))
 	if _sight != null:
 		_sight.visible = false
-	if _capture_race_skip <= 0.0:
-		hud.message(info["name"], "%d tours contre 5 pilotes" % Race.LAPS, 2.6)
-	audio.music("course", 1.0)
-	audio.play_ui("wave_start", -4.0, 0.8)
 
 
 func restart_race() -> void:
+	var son := race is Sonara
 	resume()
-	start_race(race_index)
+	if son:
+		start_sonara(sonara_index)
+	else:
+		start_race(race_index)
 
 
 ## Sortie du mode course : on range la piste et on remet le décor normal.
@@ -2528,6 +2606,8 @@ func _end_race() -> void:
 	race.queue_free()
 	race = null
 	env.set_race(false)
+	env.set_sonara(false)
+	_silhouette(player._model, null)
 	env.position = Vector3.ZERO
 	hud.show_race(false)
 	player.transform = Transform3D(Basis(), Vector3(0, -1.0, 0))
@@ -2592,6 +2672,8 @@ func _update_race(delta: float) -> void:
 		var goal := race.autopilot_target()
 		input = ((goal - race.offset) / 4.0).limit_length(1.0)
 		want_turbo = race.turbo > 25.0 and race.phase == "race"
+	if race is Sonara:
+		(race as Sonara).gong_auto = _touch_active or capture_dir != ""
 	var use_item := _race_item_request
 	_race_item_request = false
 	var ev := race.update(delta, input, want_turbo, brake, player.invulnerable > 0.0, use_item)
@@ -2614,7 +2696,10 @@ func _update_race(delta: float) -> void:
 	var here := player.global_position
 	env.global_position = Vector3(here.x, 0.0, here.z) if env.is_world() else here
 	var standings := race.rank()
-	hud.update_race(standings, Race.RIVALS.size() + 1, race.lap(), Race.LAPS, race.finish_time if race.phase == "finished" else race.time, race.best_lap,
+	if race is Sonara:
+		hud.update_sonara((race as Sonara).tableau())
+	else:
+		hud.update_race(standings, Race.RIVALS.size() + 1, race.lap(), Race.LAPS, race.finish_time if race.phase == "finished" else race.time, race.best_lap,
 		int((race.speed + race.boost_kick) * 3.6), race.turbo, race.turbo_on, race.phase == "countdown")
 	if xr_active:
 		var menu_now := _xr_menu_pressed()
@@ -2693,6 +2778,8 @@ func _race_events(ev: Dictionary) -> void:
 		hud.message("GO !", "", 1.0)
 		audio.play_ui("start", 0.0, 1.2)
 		rumble(0.6, 0.3)
+	if race is Sonara:
+		_sonara_events(ev)
 	if ev.has("crash"):
 		Fx.explosion(actors, player.global_position - player.global_basis.z * 2.0, 0.9, Color(3, 1.5, 0.6))
 		audio.play_at("explosion", player.global_position, 0.0)
@@ -2749,6 +2836,41 @@ func _race_events(ev: Dictionary) -> void:
 		get_tree().create_timer(3.5).timeout.connect(func():
 			if race != null and state == "race":
 				menus.open("course_fin"))
+
+
+func _sonara_events(ev: Dictionary) -> void:
+	if ev.has("musique"):
+		audio.depuis_debut(ev["musique"])
+	if ev.has("note"):
+		# Le son de la note est accordé sur la mélodie (note.wav est un la, 69).
+		audio.play_ui("note", -9.0, pow(2.0, (ev["note"] - 69.0) / 12.0))
+	if ev.has("gong"):
+		audio.play_ui("gong", -3.0)
+		hud.flash(0.2, Sonara.GONG_C)
+		if ev["gong"]:
+			hud.message("", "PARFAIT !", 0.5)
+		rumble(0.7, 0.15)
+	if ev.has("serie"):
+		hud.message("", "SÉRIE DE %d !" % ev["serie"], 1.0)
+	if ev.has("porte"):
+		hud.flash(0.6, Color(0.7, 0.9, 1.0))
+		hud.message(ev["porte"][0], ev["porte"][1], 1.8)
+		audio.play_at("whoosh", player.global_position, 2.0, 0.9)
+		rumble(0.6, 0.3)
+	if ev.has("silence"):
+		hud.message("", "LE SILENCE APPROCHE !", 1.2)
+		audio.play_ui("boss_alarm", -8.0)
+		rumble(0.8, 0.4)
+	if ev.has("fin"):
+		var s: Sonara = race
+		var b := s.bilan()
+		hud.message(b[0], b[1], 3.2)
+		audio.play_ui("victoire" if ev["fin"] or s.mode == "fuite" else "game_over", -2.0)
+		audio.music("titre", 3.0)
+		menus.race_new_record = capture_dir == "" and menus.add_sonara(s)
+		get_tree().create_timer(3.6).timeout.connect(func():
+			if race == s and state == "race":
+				menus.open("sonara_fin"))
 
 
 static func _place_text(p: int) -> String:

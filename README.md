@@ -64,7 +64,7 @@ sont sur la page **Releases → « dernier »** :
 
 ## Menus
 
-- **Menu principal** : jouer, Luméria (planète féerique), Aéropolis (cité-affiche), course, options, meilleurs scores, quitter.
+- **Menu principal** : jouer, Luméria (planète féerique), Aéropolis (cité-affiche), Sonara (monde-musique), course, options, meilleurs scores, quitter.
 - **Options** (gardées entre deux parties) : volume de la musique, volume des effets,
   difficulté (facile / normal / difficile), secousses de l'écran.
 - **Graphismes** (dans Options) : BAS (petites machines), NORMAL, HAUT (occlusion ambiante,
@@ -129,6 +129,14 @@ sont sur la page **Releases → « dernier »** :
   Boss : le **Colosse Zénith** (vise son horloge en phase 2 ; en phase 3 il fait basculer le jour en nuit, ou l'inverse).
   Un code simple : tout ce qui est **rouge vermillon** fait mal, tout ce qui est **turquoise** est à toi.
   Trois musiques de big band originales. Après Aéropolis, le voyage revient sur Élysion et continue sans fin.
+- **Sonara, le monde-musique** (menu principal) : tout est noir, seul le son se voit, en lignes de lumière.
+  La route se dessine devant le vaisseau et change de forme : ruban, tunnel, canyon, cylindre (on tourne autour) et gouffre.
+  Même pilotage que la course. Trois modes de jeu :
+  - *Pulsation* (3 morceaux) : les notes à attraper sont la vraie mélodie ; les gongs dorés se frappent en rythme
+    (gâchette / Espace / A ; tout seuls au doigt). Rang C, B, A ou S.
+  - *Carrefours* : six embranchements, une porte calme ou une porte risquée (points x2 ou x3), trois arrivées.
+  - *Fuite* : le Silence avale la route derrière ; chaque note donne de l'élan. Record de distance.
+  En VR Confort, pas de looping ni de vrille : l'horizon reste droit.
 - **Crédits et boutique** : les ennemis lâchent des cristaux dorés qui filent vers le vaisseau.
   Après chaque boss, la boutique propose arme +1, cadence de tir, options latérales,
   blindage, réparation, vie supplémentaire et super tir chargé
@@ -192,6 +200,9 @@ scripts/feerie.gd         style de Luméria : peinture, encre, créatures et Dra
 scripts/feerie_monde.gd   paysage de Luméria : vallée, forêt, arches, châteaux, pétales et lucioles
 shaders/feerie*           peinture, contours, ciel, sol et pétales de Luméria
 scripts/affiche.gd        style d'Aéropolis : panneaux à l'aérographe, ennemis et Colosse Zénith (modèles faits en code)
+scripts/sonara.gd         Sonara : route sans fin, notes, gongs, carrefours et fuite (hérite de race.gd)
+scripts/partitions.gd     mélodies de Sonara, écrites par « python tools/make_music.py partitions »
+shaders/sonara_*          traits de lumière, égaliseurs, portes et ciel de Sonara
 scripts/affiche_monde.gd  ville d'Aéropolis : avenue, gratte-ciel, colosses, brume et confettis
 shaders/affiche*          ciel en rayons, encres, avenue, mer de brume et tirs en cocarde d'Aéropolis
 scripts/enemy.gd          ennemis et leurs motifs de vol
@@ -200,7 +211,7 @@ assets/models/*.glb       modèles générés par tools/blender/make_models.py
 scripts/audio.gd          son 3D, bus Musique/Effets/Interface, fondus de musique
 assets/sfx/*.wav          bruitages générés par tools/make_sfx.py
 assets/music/*.wav        musiques (titre, combat, boss, course, feerie, feerie_boss,
-                          affiche, affiche_nuit, affiche_boss) générées par tools/make_music.py
+                          affiche, affiche_nuit, affiche_boss, sonara_1 à 3) générées par tools/make_music.py
 tools/audio_dsp.py        boîte à outils de synthèse (filtres, réverbération, supersaw)
 .github/workflows/        compilation automatique (.exe + .apk)
 ```
@@ -234,6 +245,7 @@ godot --fixed-fps 30 -- --capture=captures --shots=4,8 --prefix=jeu --wave=1 --s
 # Kraken : --wave=30   créatures : --wave=26
 # monde d'Élysion : --wave=25 (jour) ou --wave=31 (nuit)   plongée dans le trou noir : --wave=20 --wormhole-at=1
 # Luméria : --feerie --wave=1 (jour, 1 à 6) ou --wave=7 (nuit, 7 à 12)   Dragon-Lune : --feerie --wave=6
+# Sonara : --sonara=0 à 2 (Pulsation), 3 (Carrefours), 4 (Fuite)
 # Aéropolis : --affiche --wave=1 (jour, 1 à 6) ou --wave=7 (nuit, 7 à 12)   Colosse : --affiche --wave=6 --boss-hp=0.6
 # arme spéciale : --special=laser (bombe, drones, miroir) --special-at=5   écran de choix : --menu=arsenal
 # boss final : --wave=24 --boss-hp=0.3 (phase 3)   fin du jeu : --wave=24 --victory-at=3

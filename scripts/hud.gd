@@ -178,6 +178,7 @@ func update_race(pos: int, total: int, lap: int, laps: int, time: float, best: f
 	_race_pos.text = ("%de" % pos) if pos > 1 else "1er"
 	_race_pos.modulate = GOLD if pos == 1 else Color(1, 1, 1)
 	_race_pos_of.text = "sur %d" % total
+	_race_lap.modulate = Color(1, 1, 1)
 	_race_lap.text = "TOUR %d / %d" % [lap, laps]
 	_race_time.text = Race.fmt_time(time) if not countdown else "0:00.00"
 	_race_best.text = ("MEILLEUR TOUR " + Race.fmt_time(best)) if best > 0.0 else ""
@@ -190,6 +191,21 @@ func update_race(pos: int, total: int, lap: int, laps: int, time: float, best: f
 		var touch := DisplayServer.is_touchscreen_available() and OS.has_feature("mobile")
 		_race_turbo_label.text = "TURBO  " + ("(automatique au doigt)" if touch else "[Espace / gâchette]")
 		_race_turbo_label.modulate = Color(1, 1, 1)
+
+
+## Sonara : score, série, énergie (mêmes emplacements que la course).
+func update_sonara(t: Dictionary) -> void:
+	_race_pos.text = t["gros"]
+	_race_pos.modulate = Color(1, 1, 1)
+	_race_pos_of.text = t["sous"]
+	_race_lap.text = t["l1"]
+	_race_lap.modulate = Color(1.0, 0.35, 0.3) if t["alerte"] and t["l1"].begins_with("SILENCE") else Color(1, 1, 1)
+	_race_time.text = t["l2"]
+	_race_best.text = t["l3"]
+	_race_speed.text = ""
+	_race_turbo.value = t["jauge"]
+	_race_turbo_label.text = t["jauge_nom"]
+	_race_turbo_label.modulate = Color(1.0, 0.35, 0.3) if t["alerte"] else Color(1, 1, 1)
 
 
 # ------------------------------------------------------------------ menus
