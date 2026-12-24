@@ -4,6 +4,9 @@ extends RefCounted
 
 
 static func explosion(parent: Node, pos: Vector3, size: float = 1.0, color: Color = Color(3.5, 1.6, 0.5)) -> void:
+	if Feerie.on:
+		_petals(parent, pos, size)
+		return
 	# La position est donnée avant l'entrée dans la scène, sinon les particules
 	# partent du centre du monde pendant la première image.
 	var root := Node3D.new()
@@ -28,8 +31,43 @@ static func explosion(parent: Node, pos: Vector3, size: float = 1.0, color: Colo
 	tw.tween_callback(root.queue_free)
 
 
+## Luméria : pas de feu ni de fumée. La créature est délivrée du sortilège : pétales et graines.
+## (Pas d'étoiles ici : sur Luméria, une étoile est un tir ennemi.)
+static func _petals(parent: Node, pos: Vector3, size: float) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	parent.add_child(root)
+	for kind in [["petale", 16, 1.5, 9.0, 0.45], ["petale", 8, 1.0, 15.0, 0.3], ["graine", 5, 0.8, 5.0, 0.35]]:
+		var p := _burst(mini(int(kind[1] * (0.6 + size * 0.5)), 60), kind[2], kind[3] * 0.4 * sqrt(size), kind[3] * 1.5 * sqrt(size),
+			kind[4] * 0.6 * sqrt(size), kind[4] * 1.5 * sqrt(size), Color.WHITE)
+		p.mesh = Feerie.mesh(kind[0])
+		p.material_override = Feerie.mat(Color.WHITE, 0.25, false)
+		p.gravity = Vector3(0, -3.0, 0)
+		p.angle_min = -180.0
+		p.angle_max = 180.0
+		p.angular_velocity_min = -260.0
+		p.angular_velocity_max = 260.0
+		p.color_ramp = null
+		if kind[0] == "petale":
+			var g := Gradient.new()
+			g.set_color(0, Feerie.ROSE)
+			g.set_color(1, Feerie.OR)
+			g.add_point(0.35, Feerie.LILAS)
+			g.add_point(0.7, Feerie.MENTHE)
+			p.color_initial_ramp = g
+		root.add_child(p)
+	var tw := root.create_tween()
+	tw.tween_interval(1.9)
+	tw.tween_callback(root.queue_free)
+
+
 static func sparks(parent: Node, pos: Vector3, color: Color = Color(3, 2.5, 1.5)) -> void:
 	var p := _burst(10, 0.3, 6.0, 14.0, 0.12, 0.25, color)
+	if Feerie.on:
+		p.amount = 5
+		p.mesh = Feerie.mesh("petale")
+		p.material_override = Feerie.mat(Color.WHITE, 0.4, false)
+		p.color_ramp = null
 	p.position = pos
 	parent.add_child(p)
 	var tw := p.create_tween()

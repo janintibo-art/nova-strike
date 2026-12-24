@@ -14,6 +14,9 @@ const DISK_SHADER := preload("res://shaders/blackhole_disk.gdshader")
 const WORLD_SKY_SHADER := preload("res://shaders/world_sky.gdshader")
 ## Premier décor « monde » (après le trou noir) dans SECTORS.
 const FIRST_WORLD := 4
+## Premier décor de Luméria, la planète féerique, dans SECTORS.
+const FIRST_FAIRY := 6
+const FAIRY_SKY := preload("res://shaders/feerie_ciel.gdshader")
 ## Couleurs de l'abîme par secteur : fond, nuages, lueur (couche haute puis couche basse).
 const ABYSS := [
 	[Color(0.06, 0.02, 0.14), Color(0.55, 0.38, 0.8), Color(1.0, 0.55, 0.9), Color(0.02, 0.05, 0.2), Color(0.2, 0.3, 0.9), Color(0.4, 0.8, 1.0)],
@@ -22,6 +25,8 @@ const ABYSS := [
 	[Color(0.05, 0.0, 0.08), Color(0.5, 0.15, 0.6), Color(1.0, 0.6, 1.0), Color(0.08, 0.0, 0.05), Color(0.6, 0.05, 0.3), Color(1.0, 0.4, 0.7)],
 	[Color(0.05, 0.0, 0.08), Color(0.5, 0.15, 0.6), Color(1.0, 0.6, 1.0), Color(0.08, 0.0, 0.05), Color(0.6, 0.05, 0.3), Color(1.0, 0.4, 0.7)],
 	[Color(0.05, 0.0, 0.08), Color(0.5, 0.15, 0.6), Color(1.0, 0.6, 1.0), Color(0.08, 0.0, 0.05), Color(0.6, 0.05, 0.3), Color(1.0, 0.4, 0.7)],
+	[Color(0.3, 0.2, 0.5), Color(1.0, 0.8, 0.9), Color(1.0, 0.9, 0.7), Color(0.2, 0.2, 0.5), Color(0.6, 0.6, 1.0), Color(0.8, 1.0, 0.9)],
+	[Color(0.05, 0.02, 0.15), Color(0.4, 0.3, 0.8), Color(1.0, 0.7, 1.0), Color(0.03, 0.02, 0.15), Color(0.3, 0.2, 0.7), Color(0.5, 1.0, 0.9)],
 ]
 
 ## Les trois secteurs. Couleurs du ciel, soleil, lumière d'ambiance, planètes, poussière.
@@ -163,7 +168,62 @@ const SECTORS := [
 			"glow": 2.0, "fog": Color(0.05, 0.1, 0.18), "fog_density": 0.0012,
 		},
 	},
+	{
+		# Luméria, la planète féerique : un livre d'images peint (voir feerie.gd et feerie_monde.gd).
+		"name": "LUMÉRIA, LA VALLÉE ENCHANTÉE",
+		"nebula": [Color(0, 0, 0), Color(0, 0, 0), Color(0, 0, 0)],
+		"nebula_strength": 0.0,
+		"galaxy": Vector3(0, 1, 0),
+		"sun_dir": Vector3(-0.5, 0.6, -0.35),
+		"sun_color": Color(1.0, 0.95, 0.85),
+		"sun_sky": Color(1.0, 0.95, 0.85),
+		"sun_energy": 1.3,
+		"ambient": Color(0.75, 0.68, 0.85),
+		"fill": Color(0.9, 0.7, 1.0),
+		"dust": Color(1.0, 1.0, 1.0, 0.0),
+		"rocks": 0,
+		"planets": [],
+		"feerie": {
+			"nuit": 0.0,
+			"look": {"sun": Vector3(-0.45, 0.75, 0.35), "light_tint": Color(1.0, 0.97, 0.88), "shade_tint": Color(0.72, 0.62, 0.9),
+				"haze": Color(1.0, 0.84, 0.86), "haze_far": 1250.0, "glow_gain": 0.35, "encre": Color(0.3, 0.14, 0.38),
+				"herbe_a": Color(0.5, 0.82, 0.6), "herbe_b": Color(0.7, 0.92, 0.6), "herbe_c": Color(0.98, 0.74, 0.86),
+				"eau_a": Color(0.36, 0.76, 0.95), "eau_b": Color(0.62, 0.93, 0.96), "eau_lueur": 0.1},
+			"ciel": {"haut": Color(0.42, 0.6, 0.97), "milieu": Color(0.8, 0.74, 1.0), "bas": Color(1.0, 0.84, 0.86),
+				"nuage_clair": Color(1.0, 0.98, 0.96), "nuage_ombre": Color(0.93, 0.72, 0.9), "lune_dir": Vector3(-0.46, 0.4, -0.8),
+				"etoiles": 0.35, "arc": 1.0, "voile": 0.0},
+		},
+	},
+	{
+		# Luméria la nuit : tout ce qui luit s'allume, lucioles, voiles de lumière et grande lune.
+		"name": "LUMÉRIA, LA NUIT DES FÉES",
+		"nebula": [Color(0, 0, 0), Color(0, 0, 0), Color(0, 0, 0)],
+		"nebula_strength": 0.0,
+		"galaxy": Vector3(0, 1, 0),
+		"sun_dir": Vector3(-0.5, 0.45, -0.8),
+		"sun_color": Color(0.7, 0.75, 1.0),
+		"sun_sky": Color(0.7, 0.75, 1.0),
+		"sun_energy": 0.8,
+		"ambient": Color(0.4, 0.36, 0.7),
+		"fill": Color(0.6, 0.4, 1.0),
+		"dust": Color(1.0, 1.0, 1.0, 0.0),
+		"rocks": 0,
+		"planets": [],
+		"feerie": {
+			"nuit": 1.0,
+			"look": {"sun": Vector3(-0.5, 0.6, -0.5), "light_tint": Color(0.8, 0.86, 1.0), "shade_tint": Color(0.3, 0.26, 0.62),
+				"haze": Color(0.36, 0.22, 0.6), "haze_far": 1000.0, "glow_gain": 1.5, "encre": Color(0.07, 0.03, 0.17),
+				"herbe_a": Color(0.13, 0.4, 0.5), "herbe_b": Color(0.2, 0.55, 0.52), "herbe_c": Color(0.46, 0.3, 0.66),
+				"eau_a": Color(0.12, 0.42, 0.75), "eau_b": Color(0.3, 0.8, 0.9), "eau_lueur": 0.65},
+			"ciel": {"haut": Color(0.07, 0.05, 0.26), "milieu": Color(0.26, 0.14, 0.5), "bas": Color(0.36, 0.22, 0.6),
+				"nuage_clair": Color(0.56, 0.44, 0.85), "nuage_ombre": Color(0.28, 0.2, 0.56), "lune_dir": Vector3(-0.36, 0.42, -0.85),
+				"etoiles": 1.2, "arc": 0.0, "voile": 0.55},
+		},
+	},
 ]
+
+## Signale l'entrée ou la sortie du style « livre d'images » (le vaisseau change aussi).
+signal look_changed(fairy: bool)
 
 ## Direction vers le soleil.
 var sun_dir := Vector3(-0.55, 0.32, -1.0).normalized()
@@ -183,6 +243,7 @@ var _world_sky: ShaderMaterial
 var warp := 0.0
 ## Qualité graphique (0 BAS à 3 EXTRA) : densité du décor, ombres, occlusion ambiante.
 var quality := 1
+var _vr := false
 const ROCKS_MULT := [0.6, 1.0, 1.5, 2.4]
 const DUST_AMOUNT := [220, 400, 650, 1100]
 
@@ -258,7 +319,11 @@ static func env_index(sec: int) -> int:
 
 
 func is_world() -> bool:
-	return SECTORS[sector].has("world")
+	return SECTORS[sector].has("world") or is_fairy()
+
+
+func is_fairy() -> bool:
+	return SECTORS[sector].has("feerie")
 
 
 func apply_sector(index: int) -> void:
@@ -279,6 +344,7 @@ func apply_sector(index: int) -> void:
 	_dust_mat.albedo_color = s["dust"]
 	_color_abyss()
 	_apply_world(s)
+	_apply_fairy(s)
 
 	for p in planets:
 		p.queue_free()
@@ -435,6 +501,45 @@ func _apply_world(s: Dictionary) -> void:
 			m.visible = false
 
 
+var _fairy: FeerieMonde
+var _fairy_sky: ShaderMaterial
+
+
+## Luméria : ciel peint, vallée enchantée, couleurs franches (pas de rendu « cinéma »).
+func _apply_fairy(s: Dictionary) -> void:
+	var active := s.has("feerie")
+	var changed: bool = active != Feerie.on
+	Feerie.on = active
+	_env.tonemap_mode = Environment.TONE_MAPPER_LINEAR if active else Environment.TONE_MAPPER_ACES
+	_env.adjustment_saturation = 1.08 if active else 1.15
+	_env.adjustment_contrast = 1.0 if active else 1.05
+	_env.glow_hdr_threshold = (1.0 if s["feerie"]["nuit"] > 0.5 else 1.8) if active else 1.6
+	_env.ssao_enabled = quality >= 2 and not active
+	_env.ssil_enabled = quality >= 3 and not _vr and not active
+	_dust.visible = not active and not racing
+	if _fairy != null:
+		_fairy.visible = active
+		_fairy.process_mode = Node.PROCESS_MODE_INHERIT if active else Node.PROCESS_MODE_DISABLED
+	if active:
+		var w: Dictionary = s["feerie"]
+		Feerie.set_look(w["look"])
+		if _fairy_sky == null:
+			_fairy_sky = ShaderMaterial.new()
+			_fairy_sky.shader = FAIRY_SKY
+		for k in w["ciel"]:
+			_fairy_sky.set_shader_parameter(k, w["ciel"][k])
+		_env.sky.sky_material = _fairy_sky
+		if _fairy == null:
+			_fairy = FeerieMonde.new()
+			_fairy.quality = quality
+			add_child(_fairy)
+		_fairy.set_night(w["nuit"])
+		for m in _abyss:
+			m.visible = false
+	if changed:
+		look_changed.emit(active)
+
+
 ## Trou noir du Noyau : horizon noir, disque d'accrétion incliné, et le halo du disque
 ## courbé par la gravité qui fait le tour de l'horizon.
 func _make_black_hole() -> void:
@@ -579,6 +684,8 @@ func set_warp(amount: float) -> void:
 	warp = amount
 	if _world != null:
 		_world.warp = amount
+	if _fairy != null:
+		_fairy.warp = amount
 	_dust.speed_scale = 1.0 + amount * 5.0
 	(_dust.mesh as BoxMesh).size = Vector3(0.04 + amount * 0.04, 0.04 + amount * 0.04, 2.2 + amount * 30.0)
 
@@ -623,10 +730,13 @@ func apply_quality(q: int, vr: bool = false) -> void:
 	var changed := q != quality
 	quality = q
 	# En VR, deux images (une par œil) à 72-120 par seconde : effets d'écran allégés.
-	_env.ssao_enabled = q >= 2
+	_vr = vr
+	if _fairy != null:
+		_fairy.set_quality(q)
+	_env.ssao_enabled = q >= 2 and not is_fairy()
 	_env.ssao_radius = 1.6
 	_env.ssao_intensity = 1.6
-	_env.ssil_enabled = q >= 3 and not vr
+	_env.ssil_enabled = q >= 3 and not vr and not is_fairy()
 	_env.ssil_intensity = 0.8
 	var ultra := q >= 3 and not vr
 	RenderingServer.environment_set_ssao_quality(

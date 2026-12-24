@@ -93,6 +93,34 @@ const CIRCUITS := [
 			["s", 200, 0], ["t", 180, 190, 0, 65], ["vrille", 620, 2], ["helix", -360, 140, 500, 45], ["s", 660, 0],
 			["t", 180, 154, 0, 60]],
 	},
+	# ------------------------------------------------------------------ grandes courses de combat
+	{
+		"id": "guerre", "name": "COMBAT : GUERRE DES ANNEAUX", "stars": 2, "env": 0, "style": "ruban", "combat": true,
+		"desc": "Course de combat dans la nébuleuse : boîtes d'armes sur la route, missiles, lasers, mines et boucliers. Larges courbes et une vrille.",
+		"colors": [Color(0.3, 0.75, 1.0), Color(1.0, 0.35, 0.85), Color(1.0, 0.3, 0.15)],
+		"obstacles": 5, "boosts": 6, "rings": 4, "boxes": 5, "seed": 71,
+		"path": [["s", 500, 0], ["t", -60, 300, 0, 30], ["t", 60, 300, 0, 30], ["s", 350, 90], ["s", 350, -90],
+			["t", 180, 300, 0, 40], ["s", 300, 0], ["vrille", 400, 1], ["t", -60, 300, 0, 30], ["t", 60, 300, 0, 30],
+			["s", 500, 0], ["t", 180, 300, 0, 40]],
+	},
+	{
+		"id": "bataille", "name": "COMBAT : BATAILLE D'ÉLYSION", "stars": 3, "env": 4, "style": "ruban", "sea": true, "combat": true,
+		"desc": "Bataille au ras de la mer d'Élysion : slaloms sous les arches, looping au-dessus des vagues, et des armes à chaque virage.",
+		"colors": [Color(1.0, 0.65, 0.3), Color(0.3, 1.0, 0.9), Color(1.0, 0.25, 0.2)],
+		"obstacles": 6, "boosts": 6, "rings": 4, "boxes": 5, "seed": 83,
+		"path": [["s", 400, 0], ["t", 40, 180, 0, 25], ["t", -80, 180, 0, 30], ["t", 80, 180, 0, 30], ["t", -40, 180, 0, 25],
+			["s", 400, 200], ["t", 180, 260, 0, 45], ["s", 500, -200], ["loop", 110, -45], ["t", 40, 180, 0, 25],
+			["t", -80, 180, 0, 30], ["t", 80, 180, 0, 30], ["t", -40, 180, 0, 25], ["s", 300, 0], ["t", 180, 237.5, 0, 45]],
+	},
+	{
+		"id": "duel", "name": "COMBAT : DUEL AU NOYAU", "stars": 5, "env": 3, "style": "tube", "combat": true,
+		"desc": "Le combat final dans un tube autour du trou noir : chute, looping, double vrille, hélice... et aucune pitié.",
+		"colors": [Color(0.8, 0.4, 1.0), Color(1.0, 0.6, 0.25), Color(1.0, 0.2, 0.45)],
+		"obstacles": 7, "boosts": 6, "rings": 4, "boxes": 5, "seed": 97,
+		"path": [["s", 300, 0], ["s", 500, -300], ["loop", 110, 36], ["s", 300, 0], ["vrille", 500, 2],
+			["t", 180, 220, 0, 60], ["helix", -360, 160, 300, 45], ["s", 600, 0], ["vrille", 500, -1], ["s", 500, 0],
+			["t", 180, 202, 0, 55]],
+	},
 ]
 
 signal finished_race
@@ -138,6 +166,10 @@ var _motes: CPUParticles3D
 var _mats: Array[ShaderMaterial] = []
 var _flow := 0.0
 var diff := 1
+## Courses de combat : objet tenu, bouclier, et le gestionnaire des armes et pièges.
+var item := ""
+var shield_t := 0.0
+var combat: RaceCombat = null
 
 
 # ------------------------------------------------------------------ construction
@@ -152,6 +184,11 @@ func setup(p_index: int, p_diff: int) -> void:
 	_build_decor()
 	_build_rivals()
 	_build_motes()
+	if def.get("combat", false):
+		combat = RaceCombat.new()
+		combat.race = self
+		add_child(combat)
+		combat.build()
 	offset = _start_offset()
 	dist = -4.0 * 13.0
 	offset.x = -5.0
@@ -844,7 +881,7 @@ func _build_rivals() -> void:
 		rivals.append({"name": info["name"], "color": info["color"], "node": node, "dist": -slot * 13.0,
 			"off": off, "lane": Vector2(randf_range(-6, 6), off.y), "speed": 0.0, "kick": 0.0,
 			"skill": info["skill"] * RIVAL_DIFF[diff], "turbo_t": randf_range(4.0, 9.0), "turbo": 0.0, "finish": 0.0,
-			"wob": randf() * TAU})
+			"wob": randf() * TAU, "spin": 0.0, "shield": 0.0, "item": "", "item_t": 0.0})
 
 
 func _build_motes() -> void:
@@ -895,7 +932,7 @@ func _crossed(prev: float, cur: float, at: float) -> bool:
 
 ## Avance la course. input : direction (x, y), throttle : 1 turbo, -1 frein, 0 normal.
 ## Rend un dictionnaire d'événements pour les sons et l'écran : crash, boost, ring, lap, finish, bump, scrape.
-func update(delta: float, input: Vector2, want_turbo: bool, brake: bool, invulnerable: bool) -> Dictionary:
+func update(delta: float, input: Vector2, want_turbo: bool, brake: bool, invulnerable: bool, use_item: bool = false) -> Dictionary:
 	var ev := {}
 	_flow += delta * (2.0 + speed * 0.02)
 	for m in _mats:
@@ -914,6 +951,9 @@ func update(delta: float, input: Vector2, want_turbo: bool, brake: bool, invulne
 		return ev
 	time += delta
 	_crash_cool -= delta
+	shield_t = maxf(0.0, shield_t - delta)
+	if shield_t > 0.0:
+		invulnerable = true
 	# Vitesse : croisière, turbo (jauge), frein ; on va plus vite en descente (comme un grand 8).
 	var f := frame(dist)
 	var slope := -(-f.basis.z).y
@@ -985,6 +1025,8 @@ func update(delta: float, input: Vector2, want_turbo: bool, brake: bool, invulne
 		else:
 			ev["lap"] = lc + 1
 	_update_rivals(delta, true)
+	if combat != null:
+		combat.update(delta, prev, use_item and phase == "race", ev)
 	# Bousculade avec les rivaux.
 	for rv in rivals:
 		var dd: float = rv["dist"] - dist
@@ -1014,6 +1056,11 @@ func _update_rivals(delta: float, go: bool) -> void:
 			var gap := d - dist
 			var rubber := 1.0 + clampf(-gap / 1600.0, -0.07, 0.14)
 			var target: float = CRUISE * rv["skill"] * rubber + slope * 70.0
+			rv["shield"] = maxf(0.0, rv.get("shield", 0.0) - delta)
+			if rv.get("spin", 0.0) > 0.0:
+				# Touché : il part en vrille et ralentit.
+				rv["spin"] -= delta
+				target *= 0.35
 			rv["turbo_t"] -= delta
 			if rv["turbo_t"] <= 0.0:
 				rv["turbo_t"] = randf_range(6.0, 11.0)
@@ -1050,12 +1097,33 @@ func _update_rivals(delta: float, go: bool) -> void:
 		# Le nom flotte au-dessus du pilote, sauf quand il est tout près de la caméra.
 		var gap_cam := d - dist
 		(node.get_child(node.get_child_count() - 1) as Label3D).visible = gap_cam > 4.0 or gap_cam < -40.0
-		node.global_transform = Transform3D(t.basis * Basis(Vector3(0, 0, 1), sin(rv["wob"] * 2.0) * 0.15), t.origin + t.basis * Vector3(off.x, off.y, 0))
+		var roll: float = sin(rv["wob"] * 2.0) * 0.15 + rv.get("spin", 0.0) * TAU * 1.5
+		node.global_transform = Transform3D(t.basis * Basis(Vector3(0, 0, 1), roll), t.origin + t.basis * Vector3(off.x, off.y, 0))
 
 
 func _place_motes() -> void:
 	var t := frame(dist + 70.0)
 	_motes.global_position = t.origin + t.basis * Vector3(offset.x, offset.y, 0)
+
+
+## Le joueur est touché (missile, laser, mine, onde) : rend faux si le bouclier l'a protégé.
+func hit_player() -> bool:
+	if shield_t > 0.0 or phase != "race":
+		return false
+	speed *= 0.35
+	boost_kick = 0.0
+	_crash_cool = 1.0
+	return true
+
+
+func hit_rival(i: int) -> bool:
+	var rv: Dictionary = rivals[i]
+	if rv["shield"] > 0.0 or rv["finish"] > 0.0:
+		return false
+	rv["speed"] = rv["speed"] * 0.35
+	rv["kick"] = 0.0
+	rv["spin"] = 1.2
+	return true
 
 
 ## Pour l'autopilote (captures, tour d'honneur) : la cible conseillée devant le vaisseau.
@@ -1069,6 +1137,10 @@ func autopilot_target() -> Vector2:
 		if w < bd:
 			bd = w
 			best = it["safe"]
+	if combat != null and item == "" and bd > 120.0:
+		var b = combat.box_ahead(dist, offset)
+		if b != null:
+			best = b
 	return best
 
 

@@ -64,7 +64,7 @@ sont sur la page **Releases → « dernier »** :
 
 ## Menus
 
-- **Menu principal** : jouer, course, options, meilleurs scores, quitter.
+- **Menu principal** : jouer, Luméria (planète féerique), course, options, meilleurs scores, quitter.
 - **Options** (gardées entre deux parties) : volume de la musique, volume des effets,
   difficulté (facile / normal / difficile), secousses de l'écran.
 - **Graphismes** (dans Options) : BAS (petites machines), NORMAL, HAUT (occlusion ambiante,
@@ -113,6 +113,13 @@ sont sur la page **Releases → « dernier »** :
 - **Boss d'Élysion : le Kraken**. Il monte des profondeurs dans une gerbe d'eau, huit tentacules
   qui ondulent. Jet d'encre en éventail, tirs des bouts de tentacules, et geysers qui montent de la mer
   sous le vaisseau ; blessé, il appelle des sauteurs.
+- **Luméria, la planète féerique** (secteurs 7 et 8, ou directement par le menu principal) :
+  un livre d'images vivant, tout en aplats peints et contours à l'encre. **La Vallée enchantée** le jour
+  (arc-en-ciel, rivière, champignons géants, châteaux sur des îles du ciel, arches fleuries), puis
+  **la Nuit des fées** (lune, lucioles, lanternes). Les créatures sont ensorcelées : on ne les détruit pas,
+  on les délivre, et elles éclatent en pétales. Leurs tirs sont des étoiles. Le Gardien devient le
+  **Grand Hibou**, la tranchée un **tunnel de ronces** fleuri, et le boss est le **Dragon-Lune**.
+  Après Luméria, le voyage revient sur Élysion et continue sans fin.
 - **Crédits et boutique** : les ennemis lâchent des cristaux dorés qui filent vers le vaisseau.
   Après chaque boss, la boutique propose arme +1, cadence de tir, options latérales,
   blindage, réparation, vie supplémentaire et super tir chargé
@@ -145,6 +152,14 @@ Les 6 circuits :
 6. **Aurore Vertigo** (niveau 5) : chute libre de 750 m vers la mer sous les aurores, double looping,
    double vrille, hélice vers le ciel.
 
+**Courses de combat** (3 grands circuits : Guerre des anneaux, Bataille d'Élysion, Duel au Noyau) :
+des rangées de **boîtes d'armes** sur la route. En passer une donne un objet au hasard (meilleur quand
+on est derrière) ; on l'utilise avec **E / F**, **bouton Y**, **Y de la manette VR gauche** ou le bouton OBJET au doigt.
+Missile à tête chercheuse (vise le pilote juste devant), triple laser, mine, essaim de 3 mines (pièges
+laissés derrière soi), bouclier 7 s, super turbo, onde de choc (secoue tous ceux qui sont devant).
+Touché, on part en vrille et on ralentit. Les rivaux ramassent et utilisent les armes eux aussi
+(`scripts/race_combat.gd`).
+
 Les tracés sont décrits dans `scripts/race.gd` (liste `CIRCUITS`), comme une tortue :
 ligne droite, virage, looping, vrille, hélice. La piste est une courbe 3D fermée ; le décor
 (ciel, planètes, mer) suit le vaisseau pour paraître infiniment loin.
@@ -158,17 +173,21 @@ scripts/space_env.gd      décor : ciel, soleil, planètes, astéroïdes, poussi
 scripts/player.gd         vaisseau du joueur
 scripts/cockpit.gd        cockpit de la vue intérieure
 scripts/specials.gd       armes spéciales (laser, bombe, drones, bouclier réflecteur)
-scripts/race.gd           mode course : 6 circuits, piste 3D, rivaux, turbo, tours
+scripts/race.gd           mode course : 9 circuits, piste 3D, rivaux, turbo, tours
+scripts/race_combat.gd    courses de combat : boîtes d'armes, missiles, lasers, mines, boucliers
 shaders/race_track        route et murs lumineux du mode course
 shaders/blackhole_disk    disque du trou noir (secteur Le Noyau)
 scripts/world.gd          monde d'Élysion : mer, arches, cristaux (après le trou noir)
 shaders/world_sky, ocean  ciel de planète et mer d'Élysion
+scripts/feerie.gd         style de Luméria : peinture, encre, créatures et Dragon-Lune (modèles faits en code)
+scripts/feerie_monde.gd   paysage de Luméria : vallée, forêt, arches, châteaux, pétales et lucioles
+shaders/feerie*           peinture, contours, ciel, sol et pétales de Luméria
 scripts/enemy.gd          ennemis et leurs motifs de vol
 shaders/                  ciel étoilé, planètes, atmosphères, anneaux, rayon
 assets/models/*.glb       modèles générés par tools/blender/make_models.py
 scripts/audio.gd          son 3D, bus Musique/Effets/Interface, fondus de musique
 assets/sfx/*.wav          bruitages générés par tools/make_sfx.py
-assets/music/*.wav        musiques (titre, combat, boss, course) générées par tools/make_music.py
+assets/music/*.wav        musiques (titre, combat, boss, course, feerie, feerie_boss) générées par tools/make_music.py
 tools/audio_dsp.py        boîte à outils de synthèse (filtres, réverbération, supersaw)
 .github/workflows/        compilation automatique (.exe + .apk)
 ```
@@ -201,6 +220,7 @@ godot --fixed-fps 30 -- --capture=captures --shots=4,8 --prefix=jeu --wave=1 --s
 # vue cockpit : --inside   vue extérieure : --outside
 # Kraken : --wave=30   créatures : --wave=26
 # monde d'Élysion : --wave=25 (jour) ou --wave=31 (nuit)   plongée dans le trou noir : --wave=20 --wormhole-at=1
+# Luméria : --feerie --wave=1 (jour, 1 à 6) ou --wave=7 (nuit, 7 à 12)   Dragon-Lune : --feerie --wave=6
 # arme spéciale : --special=laser (bombe, drones, miroir) --special-at=5   écran de choix : --menu=arsenal
 # boss final : --wave=24 --boss-hp=0.3 (phase 3)   fin du jeu : --wave=24 --victory-at=3
 # course : --race=1 (0 à 5)   plus loin sur la piste : --race-skip=1500   choix du circuit : --menu=course
@@ -210,7 +230,7 @@ godot --fixed-fps 30 -- --capture=captures --shots=4,8 --prefix=jeu --wave=1 --s
 
 ## Note sur l'APK
 
-L'APK est signé avec la clé de débogage `tools/android/debug.keystore`
-(clé publique de test, pas un secret), pour que chaque nouvelle version
-s'installe par-dessus l'ancienne. La version Quest est compilée à part avec le plugin
+L'APK est signé avec une clé jetable créée à chaque compilation (jamais dans le dépôt).
+Si le téléphone refuse d'installer une nouvelle version par-dessus l'ancienne, désinstaller d'abord l'ancienne.
+La version Quest est compilée à part avec le plugin
 GodotOpenXRVendors, ajouté seulement pendant la compilation.

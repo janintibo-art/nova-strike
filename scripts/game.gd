@@ -23,6 +23,8 @@ const SUPER_GAIN := {"drone": 4.0, "interceptor": 7.0, "cruiser": 30.0, "asteroi
 const CREDIT_DROP := {"drone": [1, 10], "interceptor": [2, 15], "cruiser": [6, 20], "asteroid": [1, 5], "boss": [20, 50],
 	"kamikaze": [1, 15], "minelayer": [3, 15], "mine": [0, 0], "turret": [3, 20], "miniboss": [10, 40],
 	"raie": [2, 15], "sauteur": [2, 12]}
+## Phrases des créatures délivrées de Luméria.
+const FAIRY_NAMES := {"miniboss": "GRAND HIBOU"}
 ## Articles de la boutique : id, nom, description, prix de base, maximum.
 const SHOP := [
 	{"id": "arme", "name": "ARME +1", "desc": "Monte d'un niveau de tir (5 au maximum).", "price": 600},
@@ -48,6 +50,8 @@ var armor_lv := 0
 var options: Array[Node3D] = []
 var shown_sector := 1
 var wave := 0
+## Secteur de départ : 0 pour l'aventure, SpaceEnv.FIRST_FAIRY pour partir direct sur Luméria.
+var first_sector := 0
 var difficulty := 1.0
 
 var env: SpaceEnv
@@ -180,6 +184,7 @@ func _ready() -> void:
 	add_child(menus)
 	hud.menu_clicked.connect(menus.click)
 
+	env.look_changed.connect(_on_look_changed)
 	_setup_view()
 	_parse_args()
 	apply_graphics()
@@ -193,6 +198,17 @@ func _ready() -> void:
 		weapon_level = 4
 	else:
 		show_title()
+
+
+## Entrée ou sortie de Luméria : le vaisseau et le cockpit passent en dessin animé.
+func _on_look_changed(fairy: bool) -> void:
+	Feerie.toonify(player._model, fairy)
+	Feerie.hud_look(hud, fairy)
+	if _cockpit != null:
+		Feerie.toonify(_cockpit, fairy)
+	for d in _debris:
+		d.queue_free()
+	_debris.clear()
 
 
 # ------------------------------------------------------------------ réglages
@@ -277,6 +293,8 @@ func _parse_args() -> void:
 			_capture_roll_at = float(arg.substr(10))
 		elif arg == "--inside":
 			menus.view_inside = true
+		elif arg == "--feerie":
+			first_sector = SpaceEnv.FIRST_FAIRY
 		elif arg == "--outside":
 			menus.view_inside = false
 		elif arg.begins_with("--depth="):
@@ -635,7 +653,8 @@ func _start_game() -> void:
 	score = 0
 	lives = 3
 	shield = 100.0
-	weapon_level = 1
+	# Départ direct sur Luméria : on arrive un peu mieux armé.
+	weapon_level = 3 if first_sector >= SpaceEnv.FIRST_FAIRY else 1
 	super_charge = 0.0
 	credits = 0
 	max_shield = 100.0
@@ -847,7 +866,7 @@ func abandon() -> void:
 
 # ------------------------------------------------------------------ vagues
 func _sector_of(w: int) -> int:
-	return int((maxi(w, 1) - 1) / 6)
+	return first_sector + int((maxi(w, 1) - 1) / 6)
 
 
 func _next_wave() -> void:
@@ -874,7 +893,7 @@ func _next_wave() -> void:
 		for i in 3:
 			_queue(t + 2.0 + i * 1.6, "interceptor", _rand_xy(), 2, randf() * 6.0)
 	if kind != 0 and SpaceEnv.env_index(sec) >= SpaceEnv.FIRST_WORLD:
-		# Élysion : des sauteurs jaillissent de la mer à chaque vague.
+		# Élysion et Luméria : des sauteurs (ou des carpes enchantées) jaillissent de l'eau à chaque vague.
 		for i in 4:
 			_queue(t + 1.5 + i * 1.7, "sauteur", Vector2(randf_range(-8.0, 8.0), 2.0), 0, 0.0)
 	if kind != 0 and sec == LAST_SECTOR:
@@ -924,7 +943,11 @@ func _next_wave() -> void:
 			_queue(t + 1.0, "boss", Vector2(0, 4.5), 3, 0.0)
 	# Les apparitions sont ajoutées dans le désordre : on les remet dans l'ordre du temps.
 	_spawn_queue.sort_custom(func(x, y): return x[0] < y[0])
-	audio.music("boss" if kind == 0 else "combat")
+	var fairy := SpaceEnv.env_index(sec) >= SpaceEnv.FIRST_FAIRY
+	if fairy:
+		audio.music("feerie_boss" if kind == 0 else "feerie")
+	else:
+		audio.music("boss" if kind == 0 else "combat")
 	if kind == 0:
 		audio.play_ui("boss_alarm", -3.0)
 	else:
@@ -935,9 +958,9 @@ func _next_wave() -> void:
 		title = "BOSS FINAL"
 		sub = "L'OMÉGA SE RÉVEILLE"
 	if kind == 3:
-		sub = "ALERTE : LE GARDIEN APPROCHE"
+		sub = "LE GRAND HIBOU EST ENSORCELÉ" if fairy else "ALERTE : LE GARDIEN APPROCHE"
 	if kind == 4:
-		title = "TRANCHÉE !"
+		title = "TUNNEL DE RONCES !" if fairy else "TRANCHÉE !"
 		sub = "Passe dessus, dessous, ou par les ouvertures"
 	if t > 4.0:
 		return
@@ -961,6 +984,8 @@ func _warp_to(sec: int) -> void:
 
 ## Le boss d'un secteur : un par secteur de l'espace, le Kraken sur Élysion.
 func _boss_variant(sec: int) -> int:
+	if SpaceEnv.env_index(sec) >= SpaceEnv.FIRST_FAIRY:
+		return Enemy.DRAGON
 	if SpaceEnv.env_index(sec) >= SpaceEnv.FIRST_WORLD:
 		return Enemy.KRAKEN
 	return sec % 4
@@ -1006,7 +1031,7 @@ func _spawn_enemy(kind: String, pos: Vector3, pattern: int, phase: float) -> voi
 	e.player_ref = player
 	if _in_world():
 		# Élysion : les créatures de la planète remplacent une partie des drones et les astéroïdes.
-		if kind == "drone" and randf() < 0.5:
+		if kind == "drone" and randf() < 0.5 and not env.is_fairy():
 			kind = "raie"
 		elif kind == "asteroid":
 			kind = "sauteur"
@@ -1144,6 +1169,8 @@ func _on_enemy_fire(e: Enemy, kind: String) -> void:
 		"boss":
 			if e.variant == Enemy.FINAL:
 				_omega_fire(e, target)
+			elif e.variant == Enemy.DRAGON:
+				_dragon_fire(e, target)
 			elif e.variant == Enemy.KRAKEN:
 				_kraken_fire(e, target)
 			elif e.variant == 1:
@@ -1273,6 +1300,32 @@ func _kraken_fire(e: Enemy, target: Vector3) -> void:
 	if hurt and v % 7 == 0:
 		for i in 2:
 			_spawn_enemy("sauteur", Vector3(-6.0 + i * 12.0, 2.0, SPAWN_Z * 0.6), 0, 0.0)
+
+
+## Dragon-Lune : arc-en-ciel d'étoiles, fleur qui s'ouvre, étoiles lancées par les anneaux du corps ;
+## blessé, il appelle des lucioles.
+func _dragon_fire(e: Enemy, target: Vector3) -> void:
+	_omega_volley += 1
+	var v := _omega_volley
+	var hurt := e.hp < e.max_hp * 0.5
+	var mouth := e.global_position + Vector3(0, -0.5, 6.0)
+	match v % 4:
+		0, 2:
+			for k in 7:
+				var dir := (target - mouth).normalized().rotated(Vector3.UP, (k - 3) * 0.085)
+				_enemy_orb(mouth, dir * 31.0, Color.from_hsv(k / 7.0, 0.65, 1.0), 0.5)
+		1:
+			var n := 15 if hurt else 11
+			for i in n:
+				var ang := TAU * i / n + e.age * 0.7
+				var r := 0.2 + 0.12 * cos(ang * 5.0)
+				_enemy_orb(mouth, Vector3(cos(ang) * r, sin(ang) * r, 1.0).normalized() * 27.0, Color(1.0, 0.5, 0.75), 0.5)
+		3:
+			for tip in e.tips():
+				_enemy_orb(tip, (target - tip).normalized() * 36.0, Color(1.0, 0.85, 0.35), 0.45)
+	if hurt and v % 12 == 0:
+		for i in 2:
+			_spawn_enemy("kamikaze", e.position + Vector3(-7.0 + i * 14.0, 1.0, 4.0), 0, randf() * 6.0)
 
 
 ## Gerbe d'eau à la surface de la mer d'Élysion.
@@ -1489,7 +1542,9 @@ func _kill_enemy(e: Enemy, give_points: bool = true) -> void:
 		boss = null
 		hud.boss_bar.visible = false
 		var bname: String = "GARDIEN" if e.kind == "miniboss" else Enemy.BOSSES[e.variant]["name"]
-		hud.message("%s DÉTRUIT" % bname, "+%d" % e.points, 3.0)
+		if e.fairy and e.kind == "miniboss":
+			bname = FAIRY_NAMES["miniboss"]
+		hud.message(("%s DÉLIVRÉ" if e.fairy else "%s DÉTRUIT") % bname, "+%d" % e.points, 3.0)
 	if big:
 		get_tree().create_timer(1.3).timeout.connect(e.queue_free)
 		e.visible = false
@@ -1659,6 +1714,9 @@ func _process(delta: float) -> void:
 		_update_dynamic_res(delta)
 		_update_capture(delta)
 		return
+	if state != "play":
+		# Prépare Luméria un objet à la fois pendant les menus : aucun à-coup en y arrivant.
+		Feerie.prepare_step()
 	_update_camera(delta)
 	_update_dynamic_res(delta)
 	if xr_active:
@@ -2091,7 +2149,7 @@ func _update_debris(delta: float, head: Vector3, on: bool = true) -> void:
 	_debris_timer -= delta * (1.0 + env.warp_amount * 3.0)
 	if _debris_timer <= 0.0:
 		_debris_timer = randf_range(0.5, 1.3)
-		var rock: Node3D = SpaceEnv.ASTEROID_SCENE.instantiate()
+		var rock: Node3D = Feerie.piece("graine") if Feerie.on else SpaceEnv.ASTEROID_SCENE.instantiate()
 		var ang := randf() * TAU
 		var dist := randf_range(1.6, 4.5)
 		rock.position = head + Vector3(cos(ang) * dist, sin(ang) * dist * 0.8, -260.0)
@@ -2193,7 +2251,7 @@ func _end_wormhole() -> void:
 	_wave_clock = 0.0
 	_idle = 0.0
 	if capture_dir != "":
-		wave = _worm_sector * 6
+		wave = (_worm_sector - first_sector) * 6
 	_next_wave()
 	hud.message("SECTEUR %d" % shown_sector, info["name"], 3.5)
 
@@ -2242,6 +2300,7 @@ func _crash() -> void:
 func _set_cockpit(on: bool) -> void:
 	if on and _cockpit == null:
 		_cockpit = Cockpit.new()
+		_cockpit.ready.connect(func(): Feerie.toonify(_cockpit, Feerie.on), CONNECT_ONE_SHOT)
 		if _xr_origin != null:
 			_xr_origin.add_child(_cockpit)
 		else:

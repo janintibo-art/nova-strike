@@ -47,6 +47,8 @@ var _race_best: Label
 var _race_speed: Label
 var _race_turbo_label: Label
 var _race_turbo: ProgressBar
+var _race_item: Label
+var _race_combat := false
 
 
 func _ready() -> void:
@@ -141,13 +143,35 @@ func _make_race(root: Control) -> void:
 	_race_speed = _label(bottom, 54, Color(1, 1, 1))
 	_race_turbo_label = _small(bottom, "TURBO")
 	_race_turbo = _bar(bottom, Color(0.3, 0.9, 1.0))
+	# Objet tenu (courses de combat), en haut au centre.
+	_race_item = _label(_race, 40, Color(1, 1, 1))
+	_place(_race_item, Vector4(0.5, 0, 0.5, 0), Vector4(-500, 24, 500, 80))
+	_race_item.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
-func show_race(on: bool) -> void:
+func show_race(on: bool, combat: bool = false) -> void:
 	_race.visible = on
+	_race_combat = combat
+	_race_item.visible = combat
+	_race_item.text = ""
 	var touch := DisplayServer.is_touchscreen_available() and OS.has_feature("mobile")
 	super_button.visible = touch and not on
-	special_button.visible = touch and not on
+	special_button.visible = touch and (not on or combat)
+	special_button.text = "OBJET" if on and combat else "SPÉCIAL"
+
+
+## Courses de combat : nom de l'objet tenu (vide = rien), et le bouclier en cours.
+func update_race_item(item_name: String, color: Color, shield: float) -> void:
+	var touch := special_button.visible
+	if item_name != "":
+		_race_item.text = "OBJET : " + item_name + ("   [bouton OBJET]" if touch else "   [E / bouton Y]")
+		_race_item.modulate = color if (Time.get_ticks_msec() / 300) % 2 == 0 else Color(1, 1, 1)
+	elif shield > 0.0:
+		_race_item.text = "BOUCLIER  %.0f s" % ceilf(shield)
+		_race_item.modulate = Color(0.5, 0.75, 1.0)
+	else:
+		_race_item.text = "Passe dans une boîte  ?  pour une arme"
+		_race_item.modulate = Color(0.75, 0.8, 0.9, 0.8)
 
 
 func update_race(pos: int, total: int, lap: int, laps: int, time: float, best: float, kmh: int, turbo: float, turbo_on: bool, countdown: bool) -> void:

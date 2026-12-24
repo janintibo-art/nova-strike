@@ -188,7 +188,7 @@ func open(id: String) -> void:
 	if game.xr_active:
 		help = "Stick : choisir et régler   Gâchette : valider   Bouton B : retour"
 	hud.open_menu(_title(), help)
-	hud.set_menu_shift(250.0 if id == "title" else 0.0)
+	hud.set_menu_shift(205.0 if id == "title" else 0.0)
 	refresh()
 
 
@@ -242,7 +242,7 @@ func _row(text: String, mid: String = "", right: String = "", ok: bool = true) -
 func _rows() -> Array:
 	match current:
 		"title":
-			var r := [_row("JOUER"), _row("COURSE"), _row("OPTIONS"), _row("MEILLEURS SCORES")]
+			var r := [_row("JOUER"), _row("LUMÉRIA, PLANÈTE FÉERIQUE"), _row("COURSE"), _row("OPTIONS"), _row("MEILLEURS SCORES")]
 			if not OS.has_feature("mobile"):
 				r.append(_row("QUITTER"))
 			return r
@@ -324,6 +324,8 @@ func _desc() -> String:
 			var c: Dictionary = Race.CIRCUITS[sel]
 			var rec: Dictionary = race_records.get(c["id"], {})
 			var extra := ""
+			if c.get("combat", false):
+				extra += "  Objet : E / bouton Y / Y de la manette VR gauche."
 			if rec.has("lap"):
 				extra = "  Meilleur tour : " + Race.fmt_time(float(rec["lap"])) + "."
 			return c["desc"] + extra
@@ -342,7 +344,9 @@ func _desc() -> String:
 			return "Tu as vaincu l'Oméga et traversé les quatre secteurs. Le Noyau de la galaxie est libre !"
 		"title":
 			if sel == 1:
-				return "Mode COURSE : 6 circuits de folie, 3 tours contre 5 pilotes. Loopings, vrilles, accélérateurs et anneaux turbo !"
+				return "Une planète de conte de fées, peinte comme un livre d'images : champignons géants, rivière de lumière et Dragon-Lune. Délivre les créatures ensorcelées !"
+			if sel == 2:
+				return "Mode COURSE : 6 circuits de folie et 3 grandes courses de combat (armes et pièges sur la route), 3 tours contre 5 pilotes."
 			return "Déplacement : flèches ou ZQSD   Tir : Espace   Super tir : B   Spécial : E   Tonneau : R   Vue : V   Pause : Échap"
 	return ""
 
@@ -394,14 +398,19 @@ func activate(dir: int) -> void:
 				return
 			match sel:
 				0:
+					game.first_sector = 0
 					close()
 					game.start_from_menu()
-				1: game.open_race_select()
-				2: open("options")
-				3:
+				1:
+					game.first_sector = SpaceEnv.FIRST_FAIRY
+					close()
+					game.start_from_menu()
+				2: game.open_race_select()
+				3: open("options")
+				4:
 					last_rank = -1
 					open("scores")
-				4: get_tree().quit()
+				5: get_tree().quit()
 		"options":
 			_change_option(dir)
 		"pause":
@@ -516,7 +525,7 @@ func back() -> void:
 				get_tree().quit()
 		"course":
 			open("title")
-			sel = 1
+			sel = 2
 			refresh()
 		"course_fin":
 			game.open_race_select()

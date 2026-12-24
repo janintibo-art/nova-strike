@@ -34,6 +34,10 @@ func setup_gem(pos: Vector3, p_value: int) -> void:
 	gm.height = gm.radius * 2.6
 	gem.mesh = gm
 	gem.material_override = Res.glow_mat(COLORS["C"] if not big else Color(0.4, 1.0, 0.9), 3.0)
+	if Feerie.on:
+		# Sur Luméria : gouttes de rosée turquoise (les étoiles dorées sont des tirs ennemis).
+		gem.material_override = Feerie.mat(Color(0.35, 0.95, 0.9), 0.4)
+		gem.scale = Vector3.ONE * 1.3
 	add_child(gem)
 	_ring = gem
 
@@ -62,7 +66,9 @@ func setup(p_kind: String, pos: Vector3) -> void:
 	tm.inner_radius = 0.8
 	tm.outer_radius = 0.95
 	_ring.mesh = tm
-	_ring.material_override = Res.glow_mat(c, 4.0)
+	_ring.material_override = Feerie.mat(c, 0.7) if Feerie.on else Res.glow_mat(c, 4.0)
+	if Feerie.on:
+		core.material_override = Feerie.mat(c, 0.2)
 	add_child(_ring)
 
 	var label := Label3D.new()
@@ -86,6 +92,11 @@ func setup(p_kind: String, pos: Vector3) -> void:
 
 func _process(delta: float) -> void:
 	age += delta
+	if Feerie.on:
+		# Vue cockpit : une goutte attirée vers le pilote ne doit pas remplir l'écran.
+		var cam := get_viewport().get_camera_3d()
+		if cam != null:
+			visible = cam.global_position.distance_to(global_position) > 4.0
 	if kind == "C":
 		position += drift * delta
 		drift = drift.lerp(Vector3.ZERO, clampf(delta * 3.0, 0.0, 1.0))

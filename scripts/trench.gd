@@ -21,6 +21,8 @@ const COLORS := [
 	[Color(0.8, 0.4, 1.0), Color(1.0, 0.2, 0.45), Color(1.0, 0.85, 1.0)],
 	[Color(1.0, 0.6, 0.3), Color(1.0, 0.25, 0.2), Color(0.3, 1.0, 0.9)],
 	[Color(0.3, 1.0, 0.7), Color(1.0, 0.3, 0.4), Color(0.5, 0.7, 1.0)],
+	[Color(1.0, 0.8, 0.4), Color(1.0, 0.35, 0.55), Color(1.0, 0.95, 0.5)],
+	[Color(0.5, 0.9, 1.0), Color(1.0, 0.35, 0.65), Color(1.0, 0.95, 0.5)],
 ]
 
 var duration := 24.0
@@ -30,11 +32,13 @@ var _segments: Array[Node3D] = []
 var _obstacles: Array[Node3D] = []
 var _next_obstacle := 2.0
 var _next_cannon := 3.0
-var _hull: StandardMaterial3D
-var _dark: StandardMaterial3D
-var _strip: StandardMaterial3D
-var _danger: StandardMaterial3D
-var _open: StandardMaterial3D
+var _hull: Material
+var _dark: Material
+var _strip: Material
+var _danger: Material
+var _open: Material
+## Luméria : la tranchée devient un tunnel de ronces fleuries.
+var _fairy := false
 var _kind := 0
 var _rise := 0.0
 
@@ -42,6 +46,26 @@ var _rise := 0.0
 func start(sector: int, p_duration: float = 24.0) -> void:
 	duration = p_duration
 	var c: Array = COLORS[SpaceEnv.env_index(sector) % COLORS.size()]
+	_fairy = Feerie.on
+	if _fairy:
+		_hull = Feerie.motif_mat(Color(0.45, 0.82, 0.52), 1.7)
+		_dark = Feerie.motif_mat(Color(0.95, 0.74, 0.86), 2.6)
+		_strip = Feerie.mat(c[0], 0.9, false)
+		_danger = Feerie.mat(c[1], 0.6)
+		_open = Feerie.mat(c[2], 0.9)
+	else:
+		_metal(c)
+	for i in SEG_COUNT:
+		var s := _segment(i)
+		s.position.z = 30.0 - i * SEG_LEN
+		add_child(s)
+		_segments.append(s)
+	# La tranchée monte du sol au début (on voit les murs se dresser).
+	_rise = 1.0
+	position.y = -30.0
+
+
+func _metal(c: Array) -> void:
 	_hull = StandardMaterial3D.new()
 	_hull.albedo_color = Color(0.17, 0.18, 0.22)
 	_hull.metallic = 0.35
@@ -53,14 +77,6 @@ func start(sector: int, p_duration: float = 24.0) -> void:
 	_strip = Res.glow_mat(c[0], 1.7)
 	_danger = Res.glow_mat(c[1], 2.0)
 	_open = Res.glow_mat(c[2], 2.2)
-	for i in SEG_COUNT:
-		var s := _segment(i)
-		s.position.z = 30.0 - i * SEG_LEN
-		add_child(s)
-		_segments.append(s)
-	# La tranchée monte du sol au début (on voit les murs se dresser).
-	_rise = 1.0
-	position.y = -30.0
 
 
 func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
@@ -86,6 +102,10 @@ func _segment(i: int) -> Node3D:
 		# Bandes lumineuses le long des murs : elles filent et donnent la vitesse.
 		_box(s, Vector3(0.15, 0.3, SEG_LEN * 0.7), Vector3(side * (HALF_W - 0.05), FLOOR_Y + 1.5, 0), _strip)
 		_box(s, Vector3(0.15, 0.3, SEG_LEN * 0.7), Vector3(side * (HALF_W - 0.05), TOP_Y - 1.0, 0), _strip)
+		if _fairy:
+			for k in 5:
+				_buisson(s, Vector3(side * (HALF_W + 0.1), [-6.5, -3.0, 1.5, 6.0, 10.5][k], -SEG_LEN * 0.4 + fmod(k * 7.7 + i * 3.1, SEG_LEN * 0.9)), randf_range(1.3, 1.9))
+			continue
 		# Blocs et conduits sur les murs.
 		for k in 2:
 			var bz := randf_range(-SEG_LEN * 0.4, SEG_LEN * 0.4)
@@ -93,6 +113,14 @@ func _segment(i: int) -> Node3D:
 			var size := Vector3(randf_range(0.8, 2.0), randf_range(1.0, 3.5), randf_range(2.0, 7.0))
 			_box(s, size, Vector3(side * (HALF_W - size.x * 0.5), by, bz), _dark if (i + k) % 2 == 0 else _hull)
 	return s
+
+
+func _buisson(parent: Node3D, pos: Vector3, s: float) -> void:
+	var b := Feerie.piece("buisson")
+	b.position = pos
+	b.scale = Vector3(s * 0.8, s, s)
+	b.rotation = Vector3(randf() * 0.6, randf() * TAU, 0)
+	parent.add_child(b)
 
 
 func _process(delta: float) -> void:
@@ -168,6 +196,11 @@ func _spawn_obstacle() -> void:
 		# Bord lumineux « danger » côté ouverture.
 		_box(o, Vector3(rect.size.x, 0.2, 0.3), Vector3(c.x, rect.position.y + rect.size.y, 1.05), _danger)
 		_box(o, Vector3(rect.size.x, 0.2, 0.3), Vector3(c.x, rect.position.y, 1.05), _danger)
+	if _fairy:
+		# Des massifs de fleurs habillent les obstacles, sans dépasser dans l'ouverture.
+		for rect in blocks:
+			for k in clampi(int(rect.get_area() / 28.0), 1, 7):
+				_buisson(o, Vector3(randf_range(rect.position.x + 1.6, maxf(rect.end.x - 1.6, rect.position.x + 1.7)), randf_range(rect.position.y + 1.4, maxf(rect.end.y - 1.6, rect.position.y + 1.5)), 0.6), 0.9)
 	o.set_meta("blocks", blocks)
 	o.set_meta("prev_z", o.position.z)
 	o.set_meta("hit", false)

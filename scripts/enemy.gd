@@ -24,9 +24,12 @@ const BOSSES := [
 	{"model": preload("res://assets/models/boss_leviathan.glb"), "scale": 1.3, "tilt": -50.0, "hp": 2800.0, "radius": 12.0, "name": "LÉVIATHAN"},
 	{"model": preload("res://assets/models/boss_omega.glb"), "scale": 1.6, "tilt": -12.0, "hp": 4200.0, "radius": 13.0, "name": "OMÉGA"},
 	{"model": preload("res://assets/models/boss_kraken.glb"), "scale": 1.5, "tilt": -8.0, "hp": 3600.0, "radius": 12.0, "name": "KRAKEN"},
+	{"model": null, "scale": 1.0, "tilt": 0.0, "hp": 2600.0, "radius": 8.0, "name": "DRAGON-LUNE"},
 ]
 ## Le boss d'Élysion (Kraken) : il sort de la mer.
 const KRAKEN := 4
+## Le boss de Luméria : son corps ondule derrière sa tête.
+const DRAGON := 5
 ## Niveau de la mer d'Élysion (voir World.SEA_Y).
 const SEA_Y := -18.0
 ## Le boss final (Oméga) : index dans BOSSES.
@@ -83,6 +86,8 @@ var _tips: Array[Node3D] = []
 var _tentacles: Array[Node3D] = []
 var _splashed := false
 var _jump_fired := false
+## Créature de Luméria (style livre d'images).
+var fairy := false
 
 
 func setup(p_kind: String, start: Vector3, p_pattern: int, p_phase: float, difficulty: float, p_variant: int = 0) -> void:
@@ -122,9 +127,15 @@ func setup(p_kind: String, start: Vector3, p_pattern: int, p_phase: float, diffi
 		elif kind == "raie":
 			tilt_deg = -55.0
 		tilt.rotation.x = deg_to_rad(tilt_deg)
-	var scene: PackedScene = BOSSES[variant]["model"] if kind == "boss" else MODELS[kind]
-	_model = scene.instantiate()
-	_model.scale = Vector3.ONE * s[4]
+	fairy = Feerie.on
+	if fairy:
+		# Les ailes et les carapaces se montrent un peu de dessus ; les autres regardent le joueur.
+		tilt.rotation.x = deg_to_rad({"drone": -48.0, "interceptor": -35.0, "cruiser": -28.0, "miniboss": -6.0}.get(kind, 0.0))
+		_model = Feerie.dragon() if kind == "boss" else Feerie.creature(kind)
+	else:
+		var scene: PackedScene = BOSSES[variant]["model"] if kind == "boss" else MODELS[kind]
+		_model = scene.instantiate()
+		_model.scale = Vector3.ONE * s[4]
 	tilt.add_child(_model)
 	if kind != "asteroid" and kind != "mine":
 		# Les modèles regardent vers -Z : on les retourne face au joueur.
@@ -136,6 +147,10 @@ func setup(p_kind: String, start: Vector3, p_pattern: int, p_phase: float, diffi
 			var tip := _model.find_child("griffe_feu%d" % k, true, false)
 			if tip != null:
 				_tips.append(tip)
+	if kind == "boss" and variant == DRAGON:
+		Feerie.dragon_pose(_model, 0.0)
+		for k in [2, 5, 8, 11]:
+			_tips.append(_model.get_node("seg%d" % k))
 	if kind == "boss" and variant == KRAKEN:
 		for k in 8:
 			var piv := _model.find_child("tentacule%d" % k, true, false)
@@ -246,6 +261,14 @@ func _process(delta: float) -> void:
 			_model.rotation.y = lerp_angle(_model.rotation.y, clampf((player_ref.position.x - position.x) * -0.06, -0.6, 0.6), delta * 4.0)
 	elif kind == "asteroid":
 		_model.rotation += _spin * delta
+	elif fairy and kind == "boss":
+		# Le Dragon-Lune serpente, la tête suit le vaisseau du regard.
+		Feerie.dragon_pose(_model, age)
+		var tete := _model.get_node("tete") as Node3D
+		if player_ref != null:
+			tete.rotation = Vector3(clampf((player_ref.position.y - position.y) * 0.03, -0.4, 0.4), clampf((player_ref.position.x - position.x) * 0.03, -0.5, 0.5), sin(age * 0.9) * 0.15)
+	elif fairy:
+		_model.rotation = Vector3(sin(t * 1.7) * 0.12, sin(t * 0.9) * 0.2, -cos(t * 1.6) * 0.3)
 	elif kind == "drone":
 		_model.rotation.z += delta * 3.0
 		_model.rotation.x = sin(t * 2.0) * 0.3

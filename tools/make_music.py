@@ -1,7 +1,7 @@
 """Compose les musiques de Nova Strike dans un style rétro (Amiga / consoles 16 bits).
 
 Utilisation : python tools/make_music.py
-Produit assets/music/titre.wav, combat.wav, boss.wav et course.wav (stéréo 44,1 kHz, boucles sans coupure).
+Produit assets/music/titre.wav, combat.wav, boss.wav, course.wav, feerie.wav et feerie_boss.wav (stéréo 44,1 kHz, boucles sans coupure).
 
 Comme un « tracker » de l'époque : quatre voix (batterie, basse, accords en arpèges
 rapides, mélodie en onde carrée), panoramique gauche/droite marqué, son 8 bits
@@ -16,7 +16,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from audio_dsp import (RATE, add_at, delay, drive, env_adsr, env_exp, filt, lofi, midi,  # noqa: E402
-                       noise, osc, pulse, reverb, save_wav)
+                       noise, osc, pulse, reverb, save_wav, supersaw)
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "music")
 MIN = (0, 3, 7)
@@ -340,6 +340,160 @@ def compose_course(tr, off):
     tr.melody(tr.lead2, off + 12, COURSE_A, 0.45, 0, 0.5)
 
 
+# ------------------------------------------------------------------ Luméria : petit orchestre de conte de fées
+class Feerique:
+    """Boîte à musique, harpe, flûte, cordes et clochettes : rien à voir avec le son 16 bits du reste."""
+
+    def __init__(self, bpm, bars, beats):
+        self.beat = 60.0 / bpm
+        self.beats = beats
+        self.bars = bars
+        self.length = bars * beats * self.beat
+        n = int(self.length * 2 * RATE) + RATE * 5
+        self.left = np.zeros(n)
+        self.right = np.zeros(n)
+        self.basses = np.zeros(n)
+
+    def t(self, bar, beat=0.0):
+        return (bar * self.beats + beat) * self.beat
+
+    def put(self, time, s, pan=0.5):
+        add_at(self.left, time, s * np.sqrt(1 - pan))
+        add_at(self.right, time, s * np.sqrt(pan))
+
+    def celesta(self, time, note, g=1.0, pan=0.6):
+        m = int(1.6 * RATE)
+        f = float(midi(note))
+        s = osc("sine", f, m) * env_exp(m, 3.2) + osc("sine", f * 4.0, m) * env_exp(m, 9) * 0.28 \
+            + osc("sine", f * 10.1, m) * env_exp(m, 30) * 0.07
+        self.put(time, s * 0.24 * g, pan)
+
+    def harpe(self, time, note, g=1.0, pan=0.35):
+        m = int(1.8 * RATE)
+        f = float(midi(note))
+        s = sum(osc("sine", f * k, m) * env_exp(m, 1.8 + 1.7 * k) / k ** 1.3 for k in range(1, 7))
+        self.put(time, s * 0.17 * g, pan)
+
+    def flute(self, time, note, dur, g=1.0, pan=0.45):
+        m = int(dur * RATE)
+        tt = np.arange(m) / RATE
+        f = float(midi(note)) * (1 + 0.006 * np.sin(2 * np.pi * 5.2 * tt) * np.clip((tt - 0.15) * 4, 0, 1))
+        s = osc("sine", f, m) + osc("sine", f * 2, m) * 0.22 + osc("sine", f * 3, m) * 0.07
+        s += filt(noise(m), "bp", float(midi(note)) * 2, 3.0) * 0.12
+        self.put(time, s * env_adsr(m, min(0.05, dur / 4), 0.1, 0.85, min(0.12, dur / 3)) * 0.2 * g, pan)
+
+    def cordes(self, time, notes, dur, g=1.0, bright=1800):
+        m = int((dur + 0.5) * RATE)
+        for i, n in enumerate(notes):
+            a, b = supersaw(float(midi(n)), m, 5, 0.006, stereo=True)
+            e = env_adsr(m, 0.28, 0.2, 0.9, 0.6) * 0.075 * g
+            add_at(self.left, time, filt(a, "lp", bright) * e)
+            add_at(self.right, time, filt(b, "lp", bright) * e)
+
+    def pizz(self, time, note, g=1.0):
+        m = int(0.5 * RATE)
+        f = float(midi(note))
+        add_at(self.basses, time, (osc("tri", f, m) + osc("sine", f, m)) * env_exp(m, 7) * 0.26 * g)
+
+    def grelot(self, time, g=1.0, pan=0.7):
+        m = int(0.25 * RATE)
+        s = filt(noise(m), "hp", 7500) * env_exp(m, 22) * 0.10 + osc("sine", 5200, m) * env_exp(m, 26) * 0.03
+        self.put(time, s * g, pan)
+
+    def timbale(self, time, note, g=1.0):
+        m = int(0.7 * RATE)
+        tt = np.arange(m) / RATE
+        s = osc("sine", float(midi(note)) * (1 + 0.5 * np.exp(-tt * 35)), m) * env_exp(m, 6)
+        s[: int(0.05 * RATE)] += filt(noise(int(0.05 * RATE)), "lp", 900) * 0.4
+        add_at(self.basses, time, s * 0.55 * g)
+
+    def render(self):
+        n = int(self.length * RATE)
+        left = reverb(self.left, 0.3, 1.3, 6500) + self.basses
+        right = reverb(self.right, 0.3, 1.37, 6500) + self.basses
+        return drive(left[n:2 * n], 1.1), drive(right[n:2 * n], 1.1)
+
+
+# Valse en ré majeur, 168 à la noire : boîte à musique, puis flûte, puis tout l'orchestre.
+FEERIE_CHORDS = [(50, MAJ), (57, MAJ), (47, MIN), (54, MIN), (55, MAJ), (50, MAJ), (52, MIN), (57, MAJ),
+                 (50, MAJ), (57, MAJ), (47, MIN), (54, MIN), (55, MAJ), (57, MAJ), (50, MAJ), (50, MAJ),
+                 (55, MAJ), (57, MAJ), (54, MIN), (47, MIN), (52, MIN), (57, MAJ), (50, MAJ), (50, (0, 4, 10)),
+                 (55, MAJ), (57, MAJ), (54, MIN), (47, MIN), (55, MAJ), (57, MAJ), (50, MAJ), (57, MAJ)]
+FEERIE_A = [(78, 2), (81, 1), (85, 2), (81, 1), (83, 1), (86, 1), (83, 1), (81, 3),
+            (79, 1), (83, 1), (86, 1), (85, 1), (81, 1), (78, 1), (79, 2), (76, 1), (76, 3),
+            (78, 2), (81, 1), (85, 2), (88, 1), (86, 1), (83, 1), (86, 1), (85, 3),
+            (83, 1), (86, 1), (90, 1), (88, 1), (85, 1), (81, 1), (86, 3), (None, 3)]
+FEERIE_B = [(83, 1), (86, 1), (91, 1), (90, 2), (88, 1), (85, 1), (88, 1), (90, 1), (86, 3),
+            (88, 1), (86, 1), (83, 1), (85, 2), (88, 1), (86, 2), (81, 1), (84, 3),
+            (83, 1), (86, 1), (91, 1), (93, 2), (91, 1), (90, 1), (85, 1), (88, 1), (86, 3),
+            (91, 1), (90, 1), (88, 1), (85, 1), (88, 1), (91, 1), (90, 1), (88, 1), (86, 1), (85, 3)]
+
+
+def _voix(fn, tr, bar, notes, transpose=0, g=1.0, tenue=False):
+    b = 0.0
+    for note, beats in notes:
+        if note is not None:
+            args = (tr.t(bar, b), note + transpose) + ((beats * tr.beat * 0.96,) if tenue else ())
+            fn(*args, g=g)
+        b += beats
+
+
+def compose_feerie(tr, off):
+    for bar in range(32):
+        b = off + bar
+        root, q = FEERIE_CHORDS[bar]
+        tr.pizz(tr.t(b), root - 12, 1.1)
+        tr.pizz(tr.t(b, 1), root + q[1], 0.45)
+        tr.pizz(tr.t(b, 2), root + q[2], 0.45)
+        tons = [root + 12 + iv for iv in q] + [root + 24, root + 24 + q[1], root + 24 + q[2]]
+        for k, n in enumerate(tons if bar % 2 == 0 else tons[::-1]):
+            tr.harpe(tr.t(b, k * 0.5), n, 0.8 if bar >= 8 else 0.55, 0.25 + 0.08 * k)
+        if bar >= 8:
+            tr.cordes(tr.t(b), [root + iv for iv in q] + [root + 12], 3 * tr.beat, 1.0 if bar >= 16 else 0.7)
+        if bar >= 4:
+            for k in (1, 2) if bar < 16 else (0, 1, 1.5, 2, 2.5):
+                tr.grelot(tr.t(b, k), 0.9 if k == int(k) else 0.5)
+        if bar >= 16 and bar % 2 == 0:
+            tr.timbale(tr.t(b), root - 12, 0.6)
+    for k in range(12):
+        tr.harpe(tr.t(off + 15, k * 0.25), 62 + [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26][k], 0.7, 0.2 + k * 0.05)
+    _voix(tr.celesta, tr, off, FEERIE_A)
+    _voix(tr.flute, tr, off + 16, FEERIE_B, -12, 1.0, True)
+    _voix(tr.celesta, tr, off + 16, FEERIE_B, 0, 0.55)
+
+
+# Le Dragon-Lune : ré mineur, cavalcade de timbales, cordes tendues, carillon.
+DRAGON_CHORDS = [(50, MIN), (46, MAJ), (48, MAJ), (45, MAJ), (50, MIN), (46, MAJ), (43, MIN), (45, MAJ),
+                 (46, MAJ), (48, MAJ), (50, MIN), (53, MAJ), (43, MIN), (50, MIN), (45, MAJ), (45, MAJ)]
+DRAGON_A = [(74, 1), (77, .5), (81, 1.5), (79, 1), (77, 1), (74, .5), (70, 1.5), (74, 1),
+            (76, 1), (79, .5), (84, 1.5), (82, 1), (81, 3), (73, 1),
+            (74, 1), (77, .5), (81, 1.5), (86, 1), (84, 1), (82, .5), (81, 1.5), (77, 1),
+            (79, 1), (82, .5), (86, 1.5), (82, 1), (81, 4)]
+DRAGON_B = [(86, 1.5), (84, .5), (82, 1), (77, 1), (88, 1.5), (86, .5), (84, 1), (79, 1),
+            (89, 1.5), (88, .5), (86, 1), (81, 1), (89, 1), (88, 1), (86, 1), (84, 1),
+            (82, 1), (79, 1), (82, 1), (86, 1), (81, 1), (77, 1), (81, 1), (86, 1), (85, 4), (81, 2), (85, 2)]
+
+
+def compose_dragon(tr, off):
+    for bar in range(16):
+        b = off + bar
+        root, q = DRAGON_CHORDS[bar]
+        for k, g in ((0, 1.0), (.75, .5), (1.5, .75), (2, .9), (2.75, .5), (3, .6), (3.5, .7)):
+            tr.timbale(tr.t(b, k), root - 12 if k != 3.5 else root - 5, g)
+        for k in range(8):
+            tr.cordes(tr.t(b, k * 0.5), [root + 12 + q[(k * 2) % 3]], 0.02, 1.1, 2600)
+            tr.pizz(tr.t(b, k * 0.5), root + (12 if k % 2 else 0), 0.7)
+        tr.cordes(tr.t(b), [root + iv for iv in q] + [root + 12], 4 * tr.beat, 1.0, 1500)
+        for k in range(16):
+            tr.harpe(tr.t(b, k * 0.25), root + 24 + (q + (12,))[[0, 1, 2, 3, 2, 1, 3, 1][k % 8]], 0.35, 0.3 + 0.4 * (k % 2))
+        for k in range(8):
+            tr.grelot(tr.t(b, k * 0.5), 0.9 if k % 2 else 0.5)
+    _voix(tr.flute, tr, off, DRAGON_A, 0, 1.0, True)
+    _voix(tr.celesta, tr, off, DRAGON_A, 0, 0.5)
+    _voix(tr.flute, tr, off + 8, DRAGON_B, 0, 1.0, True)
+    _voix(tr.celesta, tr, off + 8, DRAGON_B, 0, 0.9)
+
+
 if __name__ == "__main__":
     np.random.seed(9)
     os.makedirs(OUT, exist_ok=True)
@@ -352,5 +506,11 @@ if __name__ == "__main__":
         tr = Tracker(bpm, bars)
         twice(tr, fn)
         left, right = tr.render(verb)
+        save_wav(os.path.join(OUT, name + ".wav"), left, right, 0.88)
+        print("musique", name, "%.1f s" % (len(left) / RATE))
+    for name, bpm, bars, beats, fn in (("feerie", 168, 32, 3, compose_feerie), ("feerie_boss", 150, 16, 4, compose_dragon)):
+        fe = Feerique(bpm, bars, beats)
+        twice(fe, fn)
+        left, right = fe.render()
         save_wav(os.path.join(OUT, name + ".wav"), left, right, 0.88)
         print("musique", name, "%.1f s" % (len(left) / RATE))
