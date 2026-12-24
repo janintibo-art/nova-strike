@@ -103,14 +103,14 @@ static func set_offset(o: float) -> void:
 
 
 ## Contour plus épais et prune pour que l'affichage reste lisible sur un décor clair.
-static func hud_look(n: Node, active: bool) -> void:
+static func hud_look(n: Node, active: bool, encre := Color(0.24, 0.1, 0.36, 1.0)) -> void:
 	if n is Label:
 		if not n.has_meta("trait"):
 			n.set_meta("trait", n.get_theme_constant("outline_size"))
 		n.add_theme_constant_override("outline_size", int(n.get_meta("trait") * (2.4 if active else 1.0)))
-		n.add_theme_color_override("font_outline_color", Color(0.24, 0.1, 0.36, 1.0) if active else Color(0, 0, 0, 0.85))
+		n.add_theme_color_override("font_outline_color", encre if active else Color(0, 0, 0, 0.85))
 	for ch in n.get_children():
-		hud_look(ch, active)
+		hud_look(ch, active, encre)
 
 
 ## Redessine un modèle normal (vaisseau, cockpit) en dessin animé, ou lui rend ses matériaux.

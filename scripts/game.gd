@@ -25,6 +25,7 @@ const CREDIT_DROP := {"drone": [1, 10], "interceptor": [2, 15], "cruiser": [6, 2
 	"raie": [2, 15], "sauteur": [2, 12]}
 ## Phrases des créatures délivrées de Luméria.
 const FAIRY_NAMES := {"miniboss": "GRAND HIBOU"}
+const CITY_NAMES := {"miniboss": "GRANDE RADIO"}
 ## Articles de la boutique : id, nom, description, prix de base, maximum.
 const SHOP := [
 	{"id": "arme", "name": "ARME +1", "desc": "Monte d'un niveau de tir (5 au maximum).", "price": 600},
@@ -50,7 +51,7 @@ var armor_lv := 0
 var options: Array[Node3D] = []
 var shown_sector := 1
 var wave := 0
-## Secteur de départ : 0 pour l'aventure, SpaceEnv.FIRST_FAIRY pour partir direct sur Luméria.
+## Secteur de départ : 0 pour l'aventure, SpaceEnv.FIRST_FAIRY ou FIRST_CITY pour partir direct sur Luméria ou Aéropolis.
 var first_sector := 0
 var difficulty := 1.0
 
@@ -200,15 +201,28 @@ func _ready() -> void:
 		show_title()
 
 
-## Entrée ou sortie de Luméria : le vaisseau et le cockpit passent en dessin animé.
-func _on_look_changed(fairy: bool) -> void:
-	Feerie.toonify(player._model, fairy)
-	Feerie.hud_look(hud, fairy)
+## Changement de style (0 normal, 1 Luméria, 2 Aéropolis) : le vaisseau, le cockpit et les textes suivent.
+func _on_look_changed(style: int) -> void:
+	_repaint(player._model, style)
+	player.flat_flames(style == 2)
+	Feerie.hud_look(hud, style > 0, Affiche.PETROLE if style == 2 else Color(0.24, 0.1, 0.36, 1.0))
 	if _cockpit != null:
-		Feerie.toonify(_cockpit, fairy)
+		_repaint(_cockpit, style)
 	for d in _debris:
 		d.queue_free()
 	_debris.clear()
+
+
+## On retire toujours l'ancienne peinture avant de poser la nouvelle.
+func _repaint(n: Node, style: int) -> void:
+	if style != 1:
+		Feerie.toonify(n, false)
+	if style != 2:
+		Affiche.repeindre(n, false)
+	if style == 1:
+		Feerie.toonify(n, true)
+	elif style == 2:
+		Affiche.repeindre(n, true, n == player._model)
 
 
 # ------------------------------------------------------------------ réglages
@@ -295,6 +309,8 @@ func _parse_args() -> void:
 			menus.view_inside = true
 		elif arg == "--feerie":
 			first_sector = SpaceEnv.FIRST_FAIRY
+		elif arg == "--affiche":
+			first_sector = SpaceEnv.FIRST_CITY
 		elif arg == "--outside":
 			menus.view_inside = false
 		elif arg.begins_with("--depth="):
@@ -638,6 +654,9 @@ func show_title() -> void:
 	state = "title"
 	wave = 0
 	get_tree().paused = false
+	if env.is_city():
+		# La caméra du titre regarde vers l'arrière, où l'avenue s'arrête : on revient à l'espace.
+		env.apply_sector(0)
 	player.visible = true
 	player.position = Vector3(0, -1.0, 0)
 	hud.message("", "", 0.01)
@@ -666,8 +685,6 @@ func _start_game() -> void:
 	_shop_wave = -1
 	menus.close()
 	hud.show_stats(true)
-	if xr_active:
-		apply_vr_mode()
 	shown_sector = _sector_of(wave + 1) + 1
 	best_score = menus.best()
 	difficulty = (1.0 + floor(maxf(wave, 0) / 6.0) * 0.6) * Menus.DIFF_ENEMY[menus.difficulty]
@@ -679,6 +696,9 @@ func _start_game() -> void:
 	hud.boss_bar.visible = false
 	env.apply_sector(_sector_of(wave + 1))
 	env.set_warp(0.0)
+	if xr_active:
+		# Après le décor : l'abîme dépend du secteur où on arrive.
+		apply_vr_mode()
 	player.visible = true
 	player.position = Vector3(0, -1.0, 0)
 	player.invulnerable = 0.0 if capture_dir != "" else 2.0
@@ -943,8 +963,13 @@ func _next_wave() -> void:
 			_queue(t + 1.0, "boss", Vector2(0, 4.5), 3, 0.0)
 	# Les apparitions sont ajoutées dans le désordre : on les remet dans l'ordre du temps.
 	_spawn_queue.sort_custom(func(x, y): return x[0] < y[0])
-	var fairy := SpaceEnv.env_index(sec) >= SpaceEnv.FIRST_FAIRY
-	if fairy:
+	var style := SpaceEnv.style_of(sec)
+	var fairy := style == "feerie"
+	var city := style == "affiche"
+	if city:
+		env.city_boss(kind == 0)
+		audio.music("affiche_boss" if kind == 0 else ("affiche" if SpaceEnv.env_index(sec) == SpaceEnv.FIRST_CITY else "affiche_nuit"))
+	elif fairy:
 		audio.music("feerie_boss" if kind == 0 else "feerie")
 	else:
 		audio.music("boss" if kind == 0 else "combat")
@@ -962,6 +987,11 @@ func _next_wave() -> void:
 	if kind == 4:
 		title = "TUNNEL DE RONCES !" if fairy else "TRANCHÉE !"
 		sub = "Passe dessus, dessous, ou par les ouvertures"
+	if city:
+		match kind:
+			0: sub = "LE COLOSSE ZÉNITH SE RÉVEILLE"
+			3: sub = "LA GRANDE RADIO CAPTE TON SIGNAL"
+			4: title = "ENTRE LES DEUX EXPRESS !"
 	if t > 4.0:
 		return
 	hud.message(title, sub, 2.2)
@@ -982,12 +1012,12 @@ func _warp_to(sec: int) -> void:
 	tw.tween_method(env.set_warp, 1.0, 0.0, 1.4).set_ease(Tween.EASE_OUT)
 
 
-## Le boss d'un secteur : un par secteur de l'espace, le Kraken sur Élysion.
+## Le boss d'un secteur : un par secteur de l'espace, puis le Kraken, le Dragon-Lune et le Colosse.
 func _boss_variant(sec: int) -> int:
-	if SpaceEnv.env_index(sec) >= SpaceEnv.FIRST_FAIRY:
-		return Enemy.DRAGON
-	if SpaceEnv.env_index(sec) >= SpaceEnv.FIRST_WORLD:
-		return Enemy.KRAKEN
+	match SpaceEnv.style_of(sec):
+		"affiche": return Enemy.COLOSSE
+		"feerie": return Enemy.DRAGON
+		"world": return Enemy.KRAKEN
 	return sec % 4
 
 
@@ -1033,7 +1063,7 @@ func _spawn_enemy(kind: String, pos: Vector3, pattern: int, phase: float) -> voi
 		# Élysion : les créatures de la planète remplacent une partie des drones et les astéroïdes.
 		if kind == "drone" and randf() < 0.5 and not env.is_fairy():
 			kind = "raie"
-		elif kind == "asteroid":
+		elif kind == "asteroid" and not env.is_city():
 			kind = "sauteur"
 		if kind == "sauteur":
 			pos.y = randf_range(-1.0, 4.0)
@@ -1147,7 +1177,10 @@ func _on_enemy_fire(e: Enemy, kind: String) -> void:
 		"miniboss":
 			_guardian_fire(e, target)
 		"omega_stage":
-			_omega_stage(e)
+			if e.variant == Enemy.COLOSSE:
+				_colosse_stage(e)
+			else:
+				_omega_stage(e)
 			return
 		"splash":
 			_splash(Vector3(e.position.x, World.SEA_Y, e.position.z), 2.5 if e.kind == "boss" else 1.0)
@@ -1169,6 +1202,10 @@ func _on_enemy_fire(e: Enemy, kind: String) -> void:
 		"boss":
 			if e.variant == Enemy.FINAL:
 				_omega_fire(e, target)
+			elif e.variant == Enemy.COLOSSE:
+				if not e.awake():
+					return
+				_colosse_fire(e, target)
 			elif e.variant == Enemy.DRAGON:
 				_dragon_fire(e, target)
 			elif e.variant == Enemy.KRAKEN:
@@ -1328,8 +1365,64 @@ func _dragon_fire(e: Enemy, target: Vector3) -> void:
 			_spawn_enemy("kamikaze", e.position + Vector3(-7.0 + i * 14.0, 1.0, 4.0), 0, randf() * 6.0)
 
 
+## Colosse Zénith. Phase 1 : éventails de treize tirs avec une ouverture qui se déplace. Phase 2 : les doigts
+## tirent deux rangées croisées. Phase 3 : cinq files qui tournent lentement comme les rayons du ciel.
+func _colosse_fire(e: Enemy, target: Vector3) -> void:
+	_omega_volley += 1
+	var v := _omega_volley
+	var tips := e.tips()
+	var ivoire := Color(1.0, 0.95, 0.85)
+	if e.stage >= 3:
+		var c := e.global_position + Vector3(0, 6.0, 4.0)
+		for i in 5:
+			var ang := TAU * i / 5.0 + v * 0.16
+			# Chaque file s'étale du centre au bord, autour d'un point entre le milieu et le joueur ; une volée sur deux est décalée, donc aucune place n'est sûre.
+			for k in 3:
+				var r := 1.0 + 3.5 * k + 1.75 * (v % 2)
+				var vers := (Vector3(target.x * 0.6 + cos(ang) * r, target.y * 0.6 + sin(ang) * r * 0.7, target.z) - c).normalized()
+				_enemy_orb(c, vers * 27.0, ivoire, 0.5)
+		if v % 4 == 0:
+			_enemy_orb(c, (target - c).normalized() * 36.0, ivoire, 0.5)
+		return
+	if e.stage == 2 and v % 2 == 0:
+		for k in 8:
+			# Main gauche : une rangée horizontale ; main droite : une colonne. Elles se croisent sur le joueur.
+			var q := (fmod(k, 4) - 1.5) * 2.6
+			var to := target + (Vector3(q, 0, 0) if k < 4 else Vector3(0, q, 0))
+			_enemy_orb(tips[k], (to - tips[k]).normalized() * 34.0, ivoire, 0.45)
+		return
+	# Trop serré pour passer entre deux tirs : il faut suivre l'ouverture, ou monter et descendre.
+	var trou := 6.0 + 4.5 * sin(v * 0.35)
+	for k in 13:
+		if absf(k - trou) < 1.3:
+			continue
+		var a := PI * (k + 0.5) / 13.0
+		var to := Vector3(12.0 - 2.0 * k, target.y - 0.5 + sin(a) * 0.8, target.z)
+		_enemy_orb(tips[8 + k], (to - tips[8 + k]).normalized() * (27.0 + 2.0 * e.stage), ivoire, 0.5)
+
+
+## Le Colosse change de phase : silence, puis son horloge s'ouvre ; à la dernière, le jour bascule.
+func _colosse_stage(e: Enemy) -> void:
+	for p in enemy_shots:
+		if is_instance_valid(p):
+			p.queue_free()
+	enemy_shots.clear()
+	var jour := SpaceEnv.env_index(_sector_of(wave)) == SpaceEnv.FIRST_CITY
+	if e.stage == 2:
+		hud.message("COLOSSE  -  PHASE 2", "Vise l'horloge : dégâts doublés !", 2.5)
+	else:
+		hud.message("MINUIT SONNE" if jour else "LE JOUR SE LÈVE", "Tourne avec les rayons !", 2.5)
+		env.city_turn()
+	audio.play_ui("boss_phase", 0.0)
+	audio.duck(8.0, 1.5)
+	_shake = 0.5
+	rumble(0.8, 1.2)
+
+
 ## Gerbe d'eau à la surface de la mer d'Élysion.
 func _splash(at: Vector3, size: float) -> void:
+	if env.is_city():
+		at.y = -13.5
 	Fx.explosion(actors, at, size, Color(0.6, 1.4, 2.0))
 	audio.play_at("whoosh", at, -4.0 + size * 2.0, 0.7)
 
@@ -1445,7 +1538,7 @@ func _collisions() -> void:
 			if p.segment_distance(e.global_position) < e.radius + p.radius:
 				Fx.sparks(actors, p.global_position)
 				audio.play_at("impact", p.global_position, -14.0, randf_range(0.9, 1.3), 0.03)
-				if e.hit(p.damage):
+				if e.hit(p.damage * (2.0 if e.weak_spot(p.global_position) else 1.0)):
 					_kill_enemy(e)
 				shots.erase(p)
 				p.queue_free()
@@ -1501,7 +1594,15 @@ func _kill_enemy(e: Enemy, give_points: bool = true) -> void:
 	if not enemies.has(e):
 		return
 	enemies.erase(e)
+	# Son modèle va lui être retiré (eclater, endormir) : il ne doit plus l'animer, même dans cette image.
+	e.set_process(false)
 	var big := e.kind in ["cruiser", "boss", "miniboss"]
+	if e.city:
+		if e.kind == "boss":
+			env.city_boss(false)
+			Affiche.endormir(actors, e._model)
+		else:
+			Affiche.eclater(actors, e._model, 1.6 if big else 0.7)
 	Fx.explosion(actors, e.global_position, e.radius * (0.8 if big else 0.7))
 	if big:
 		for i in (10 if e.kind == "boss" else (6 if e.kind == "miniboss" else 4)):
@@ -1544,7 +1645,12 @@ func _kill_enemy(e: Enemy, give_points: bool = true) -> void:
 		var bname: String = "GARDIEN" if e.kind == "miniboss" else Enemy.BOSSES[e.variant]["name"]
 		if e.fairy and e.kind == "miniboss":
 			bname = FAIRY_NAMES["miniboss"]
-		hud.message(("%s DÉLIVRÉ" if e.fairy else "%s DÉTRUIT") % bname, "+%d" % e.points, 3.0)
+		elif e.city and e.kind == "miniboss":
+			bname = CITY_NAMES["miniboss"]
+		var fin := "%s DÉLIVRÉ" if e.fairy else "%s DÉTRUIT"
+		if e.city:
+			fin = "%s ÉTEINTE" if e.kind == "miniboss" else "LE COLOSSE SE RENDORT"
+		hud.message(fin % bname if fin.contains("%s") else fin, "+%d" % e.points, 3.0)
 	if big:
 		get_tree().create_timer(1.3).timeout.connect(e.queue_free)
 		e.visible = false
@@ -1704,6 +1810,7 @@ func _xr_roll_pressed() -> bool:
 func _process(delta: float) -> void:
 	if get_tree().paused:
 		return
+	env.playing = state == "play"
 	if state == "transit":
 		_update_wormhole(delta)
 		_update_hud()
@@ -1715,8 +1822,9 @@ func _process(delta: float) -> void:
 		_update_capture(delta)
 		return
 	if state != "play":
-		# Prépare Luméria un objet à la fois pendant les menus : aucun à-coup en y arrivant.
-		Feerie.prepare_step()
+		# Prépare Luméria et Aéropolis un objet à la fois pendant les menus : aucun à-coup en y arrivant.
+		if not Feerie.prepare_step():
+			Affiche.prepare_step()
 	_update_camera(delta)
 	_update_dynamic_res(delta)
 	if xr_active:
@@ -2149,7 +2257,11 @@ func _update_debris(delta: float, head: Vector3, on: bool = true) -> void:
 	_debris_timer -= delta * (1.0 + env.warp_amount * 3.0)
 	if _debris_timer <= 0.0:
 		_debris_timer = randf_range(0.5, 1.3)
-		var rock: Node3D = Feerie.piece("graine") if Feerie.on else SpaceEnv.ASTEROID_SCENE.instantiate()
+		var rock: Node3D
+		if Affiche.on:
+			rock = Affiche.piece("losange", "objet")
+		else:
+			rock = Feerie.piece("graine") if Feerie.on else SpaceEnv.ASTEROID_SCENE.instantiate()
 		var ang := randf() * TAU
 		var dist := randf_range(1.6, 4.5)
 		rock.position = head + Vector3(cos(ang) * dist, sin(ang) * dist * 0.8, -260.0)
@@ -2170,6 +2282,7 @@ func _use_wormhole() -> bool:
 func _start_wormhole(sec: int) -> void:
 	specials.stop()
 	state = "transit"
+	env.hide_city()
 	_worm_sector = sec
 	_touch_active = false
 	beam.visible = false
@@ -2300,7 +2413,7 @@ func _crash() -> void:
 func _set_cockpit(on: bool) -> void:
 	if on and _cockpit == null:
 		_cockpit = Cockpit.new()
-		_cockpit.ready.connect(func(): Feerie.toonify(_cockpit, Feerie.on), CONNECT_ONE_SHOT)
+		_cockpit.ready.connect(func(): _repaint(_cockpit, 2 if Affiche.on else int(Feerie.on)), CONNECT_ONE_SHOT)
 		if _xr_origin != null:
 			_xr_origin.add_child(_cockpit)
 		else:

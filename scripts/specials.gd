@@ -85,7 +85,7 @@ func trigger() -> bool:
 				var m := PrismMesh.new()
 				m.size = Vector3(0.9, 1.3, 0.4)
 				d.mesh = m
-				d.material_override = Res.glow_mat(Color(1.0, 0.35, 0.85), 2.6)
+				d.material_override = Affiche.plat(Affiche.TURQUOISE, 0.05) if Affiche.on else Res.glow_mat(Color(1.0, 0.35, 0.85), 2.6)
 				d.rotation.x = -PI / 2.0
 				d.position = p.global_position
 				game.actors.add_child(d)

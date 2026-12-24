@@ -1,7 +1,8 @@
 """Compose les musiques de Nova Strike dans un style rétro (Amiga / consoles 16 bits).
 
 Utilisation : python tools/make_music.py
-Produit assets/music/titre.wav, combat.wav, boss.wav, course.wav, feerie.wav et feerie_boss.wav (stéréo 44,1 kHz, boucles sans coupure).
+Produit assets/music/titre.wav, combat.wav, boss.wav, course.wav, feerie.wav, feerie_boss.wav,
+affiche.wav, affiche_nuit.wav et affiche_boss.wav (stéréo 44,1 kHz, boucles sans coupure).
 
 Comme un « tracker » de l'époque : quatre voix (batterie, basse, accords en arpèges
 rapides, mélodie en onde carrée), panoramique gauche/droite marqué, son 8 bits
@@ -494,7 +495,262 @@ def compose_dragon(tr, off):
     _voix(tr.celesta, tr, off + 8, DRAGON_B, 0, 0.9)
 
 
+# ------------------------------------------------------------------ Aéropolis : big band
+class Swing(Feerique):
+    """Big band des années 1930 : contrebasse qui marche, cymbale, cuivres en section, trompette bouchée, clarinette."""
+
+    def __init__(self, bpm, bars, beats=4, swing=0.64):
+        super().__init__(bpm, bars, beats)
+        self.swing = swing
+
+    def t(self, bar, beat=0.0):
+        # Le contretemps arrive en retard : c'est ce qui fait swinguer.
+        whole = np.floor(beat)
+        frac = beat - whole
+        frac = frac / 0.5 * self.swing if frac <= 0.5 else self.swing + (frac - 0.5) / 0.5 * (1 - self.swing)
+        return (bar * self.beats + whole + frac) * self.beat
+
+    def contrebasse(self, time, note, g=1.0):
+        m = int(min(self.beat * 1.15, 0.6) * RATE)
+        f = float(midi(note))
+        s = osc("tri", f, m) * env_exp(m, 4.5) + osc("sine", f * 2, m) * env_exp(m, 9) * 0.35
+        s[: int(0.012 * RATE)] += filt(noise(int(0.012 * RATE)), "lp", 2200) * 0.5
+        s[-300:] *= np.linspace(1, 0, 300)
+        add_at(self.basses, time, s * 0.34 * g)
+
+    def cymbale(self, time, g=1.0, dur=0.5):
+        m = int(dur * RATE)
+        s = filt(noise(m), "hp", 6500) * env_exp(m, 9) * 0.14
+        s += sum(osc("square", f, m) for f in (3130.0, 4177.0, 5391.0, 6743.0)) * env_exp(m, 14) * 0.011
+        self.put(time, s * g, 0.66)
+
+    def charley(self, time, g=1.0):
+        m = int(0.09 * RATE)
+        self.put(time, filt(noise(m), "hp", 7000) * env_exp(m, 45) * 0.13 * g, 0.36)
+
+    def balai(self, time, g=1.0):
+        m = int(0.2 * RATE)
+        s = filt(noise(m), "bp", 2400, 0.8) * env_exp(m, 17) * 0.42 + osc("tri", 190, m) * env_exp(m, 30) * 0.12
+        self.put(time, s * g, 0.45)
+
+    def tom(self, time, note, g=1.0, pan=0.5):
+        m = int(0.42 * RATE)
+        tt = np.arange(m) / RATE
+        s = osc("sine", float(midi(note)) * (1 + 0.45 * np.exp(-tt * 38)), m) * env_exp(m, 8.5)
+        self.put(time, s * 0.5 * g, pan)
+
+    def cuivres(self, time, notes, dur, g=1.0, chute=False):
+        """Section de cuivres : attaque brillante qui s'assombrit ; chute = la note tombe à la fin."""
+        m = int((dur + 0.06) * RATE)
+        tt = np.arange(m) / RATE
+        for i, n in enumerate(notes):
+            f = float(midi(n)) * (1 - 0.03 * np.exp(-tt * 45))
+            if chute:
+                f = f * 2 ** (-np.clip(tt - dur * 0.45, 0, None) * 9 / 12 / max(dur, 0.1))
+            a, b = supersaw(f, m, 3, 0.004, stereo=True)
+            e = env_adsr(m, 0.018, 0.12, 0.72, 0.06)
+            vif = np.exp(-tt * 7)
+            for buf, x in ((self.left, a), (self.right, b)):
+                add_at(buf, time, (filt(x, "lp", 1500) + filt(x, "lp", 4800) * vif * 0.9) * e * 0.085 * g)
+
+    def bouchee(self, time, note, dur, g=1.0, pan=0.42):
+        """Trompette avec sourdine : nasale, un léger vibrato en fin de note."""
+        m = int(max(dur, 0.08) * RATE)
+        tt = np.arange(m) / RATE
+        f = float(midi(note)) * (1 - 0.025 * np.exp(-tt * 40)) * (1 + 0.007 * np.sin(2 * np.pi * 5.6 * tt) * np.clip((tt - 0.18) * 5, 0, 1))
+        s = osc("saw", f, m)
+        s = filt(s, "bp", 1750, 1.6) * 0.9 + filt(s, "bp", 900, 1.0) * 0.35
+        self.put(time, s * env_adsr(m, min(0.02, dur / 5), 0.08, 0.8, min(0.07, dur / 3)) * 0.5 * g, pan)
+
+    def clarinette(self, time, note, dur, g=1.0, pan=0.58):
+        m = int(max(dur, 0.08) * RATE)
+        tt = np.arange(m) / RATE
+        f = float(midi(note)) * (1 + 0.005 * np.sin(2 * np.pi * 5.0 * tt) * np.clip((tt - 0.2) * 4, 0, 1))
+        s = sum(osc("sine", f * k, m) / k ** 1.25 for k in (1, 3, 5, 7)) + osc("sine", f * 2, m) * 0.08
+        self.put(time, s * env_adsr(m, min(0.03, dur / 4), 0.1, 0.85, min(0.08, dur / 3)) * 0.2 * g, pan)
+
+    def piano(self, time, notes, g=1.0, pan=0.32):
+        m = int(0.5 * RATE)
+        for n in notes:
+            f = float(midi(n))
+            s = sum(osc("sine", f * k * (1 + 0.0004 * k * k), m) * env_exp(m, 5 + 2.5 * k) / k ** 1.1 for k in range(1, 6))
+            self.put(time, s * 0.075 * g, pan)
+
+    def vibraphone(self, time, note, g=1.0, pan=0.6):
+        m = int(1.6 * RATE)
+        tt = np.arange(m) / RATE
+        f = float(midi(note))
+        s = (osc("sine", f, m) * env_exp(m, 2.4) + osc("sine", f * 4, m) * env_exp(m, 8) * 0.18) * (1 + 0.28 * np.sin(2 * np.pi * 5.4 * tt))
+        self.put(time, s * 0.2 * g, pan)
+
+    def batterie(self, bar, force=1.0, relance=False):
+        for k, g in ((0, 0.9), (1, 1.0), (1.5, 0.6), (2, 0.9), (3, 1.0), (3.5, 0.65)):
+            self.cymbale(self.t(bar, k), g * force)
+        for k in (1, 3):
+            self.charley(self.t(bar, k), force)
+            self.balai(self.t(bar, k), 0.45 * force)
+        for k in range(4):
+            self.tom(self.t(bar, k), 31, 0.32 * force)
+        if relance:
+            for k, n in ((2, 50), (2.5, 50), (3, 45), (3.5, 41)):
+                self.tom(self.t(bar, k), n, 0.85, 0.35 + 0.08 * k)
+                self.balai(self.t(bar, k), 0.8)
+
+    def marche(self, bar, accord, suivant, g=1.0):
+        """Quatre noires : fondamentale, tierce ou quinte, puis une note d'approche vers l'accord suivant."""
+        root, tierce = accord
+        but = suivant[0]
+        ligne = [root, root + tierce, root + 7, but + (1 if (bar % 2 == 0) else -1)]
+        if abs(ligne[3] - ligne[2]) > 7:
+            ligne[2] = root + 5
+        for k, n in enumerate(ligne):
+            self.contrebasse(self.t(bar, k), n, g * (1.0 if k % 2 == 0 else 0.88))
+
+
+def _chant(fn, tr, bar, notes, transpose=0, g=1.0, lie=0.92):
+    """Mélodie en (note ou None, durée en temps) ; la durée réelle suit le swing."""
+    b = 0.0
+    for note, d in notes:
+        if note is not None:
+            t0 = tr.t(bar, b)
+            fn(t0, note + transpose, (tr.t(bar, b + d) - t0) * lie, g=g)
+        b += d
+
+
+# « Matin d'exposition » : do mineur, 148 à la noire, forme AABA de 32 mesures.
+# Accord : (basse, tierce), puis le voicing joué par le piano et les cuivres.
+CM6 = ((36, 3), (63, 67, 69, 72))
+FM6 = ((41, 3), (62, 65, 68, 72))
+AB7 = ((44, 4), (60, 63, 66, 68))
+G7 = ((43, 4), (59, 62, 65, 68))
+BB7 = ((46, 4), (58, 62, 65, 68))
+EB6 = ((39, 4), (60, 63, 67, 70))
+D7 = ((38, 4), (60, 62, 66, 69))
+AFF_A = [CM6, CM6, FM6, CM6, AB7, G7, CM6, G7]
+AFF_B = [FM6, BB7, EB6, EB6, D7, D7, G7, G7]
+CHANT_A = [(None, .5), (67, .5), (72, .5), (75, 1), (74, .5), (72, 1), (69, .5), (72, 1.5), (None, 2),
+           (None, .5), (68, .5), (72, .5), (77, 1), (75, .5), (74, 1), (75, .5), (72, 2.5), (None, 1),
+           (75, .5), (78, 1), (75, .5), (72, 1), (68, 1), (71, .5), (74, .5), (77, .5), (80, 1.5), (79, 1),
+           (75, .5), (72, 2.5), (None, 1), (None, 4)]
+CHANT_B = [(72, 1.5), (75, .5), (80, 2), (79, 1), (77, .5), (74, 2.5), (79, 3), (75, 1), (70, 1), (72, 1), (75, 1), (79, 1),
+           (78, 1.5), (81, .5), (84, 2), (83, 1), (81, .5), (78, 2.5), (79, 2), (83, 2),
+           (86, .5), (85, .5), (84, .5), (83, .5), (81, .5), (79, .5), (77, .5), (74, .5)]
+
+
+def compose_affiche(tr, off):
+    grille = AFF_A + AFF_A + AFF_B + AFF_A
+    for i in range(32):
+        b = off + i
+        basse, voix = grille[i]
+        tr.marche(b, basse, grille[(i + 1) % 32][0])
+        tr.batterie(b, 1.0 if i >= 8 else 0.8, i % 8 == 7)
+        for k, g in (((1.5, 0.9), (3, 0.6)) if i % 2 == 0 else ((0, 0.6), (2.5, 0.9))):
+            tr.piano(tr.t(b, k), voix, g)
+        if 8 <= i < 16 and i % 2 == 1:
+            # Les cuivres répondent à la trompette.
+            for k, d in ((2, 0.16), (2.5, 0.16), (3.5, 0.4)):
+                tr.cuivres(tr.t(b, k), voix, d, 0.75, d > 0.3)
+        if 16 <= i < 24:
+            tr.cuivres(tr.t(b), [n - 12 for n in voix], tr.beat * 3.4, 0.5)
+        if i >= 24:
+            for k, d in ((0, 0.14), (1.5, 0.3)):
+                tr.cuivres(tr.t(b, k), voix, d, 0.8)
+            for k in (0, 0.5, 1.5, 2.5, 3):
+                tr.tom(tr.t(b, k), 38 if k != 1.5 else 43, 0.5, 0.4)
+        if i in (7, 15, 31):
+            for k, dn in ((0, 0), (1, 1), (1.5, 3)):
+                tr.cuivres(tr.t(b, k), [n + dn for n in voix], 0.22 if k < 1.5 else 0.7, 1.0, k == 1.5)
+    _chant(tr.bouchee, tr, off, CHANT_A)
+    _chant(tr.bouchee, tr, off + 8, CHANT_A)
+    _chant(tr.clarinette, tr, off + 8, CHANT_A, 12, 0.35)
+    _chant(tr.clarinette, tr, off + 16, CHANT_B, 0, 1.25)
+    _chant(tr.bouchee, tr, off + 24, CHANT_A, 0, 1.1)
+    _chant(lambda t, n, d, g: tr.cuivres(t, (n, n - 5, n - 12), d, g), tr, off + 24, CHANT_A, 0, 0.85)
+
+
+# « Minuit jazz » : blues en fa mineur, 118 à la noire, vibraphone et balais.
+NM = ((41, 3), (60, 63, 65, 68))
+NB = ((34, 3), (61, 65, 68, 70))
+ND = ((37, 4), (59, 63, 65, 68))
+NC = ((36, 4), (58, 61, 64, 68))
+NUIT = [NM, NM, NM, NM, NB, NB, NM, NM, ND, NC, NM, NC]
+CHANT_N = [(None, 1), (80, .5), (77, 1), (75, .5), (72, 1), (None, 1.5), (75, .5), (77, 2),
+           (None, 1), (80, .5), (77, 1), (75, .5), (71, .5), (70, .5), (68, 3), (None, 1),
+           (None, 1), (82, .5), (80, 1), (77, .5), (73, 1), (None, 1.5), (77, .5), (80, 2),
+           (None, 1), (80, .5), (77, 1), (75, .5), (72, 1), (75, .5), (77, 2.5), (None, 1),
+           (83, 1.5), (80, .5), (77, 1), (75, 1), (76, 1.5), (73, .5), (70, 1), (68, 1),
+           (72, .5), (68, .5), (65, 3), (None, 4)]
+
+
+def compose_nuit(tr, off):
+    for i in range(24):
+        b = off + i
+        basse, voix = NUIT[i % 12]
+        tr.marche(b, basse, NUIT[(i + 1) % 12][0], 0.95)
+        tr.batterie(b, 0.7 if i < 12 else 0.85, i % 12 == 11)
+        tr.piano(tr.t(b, 1.5 if i % 2 == 0 else 0), voix, 0.7)
+        tr.piano(tr.t(b, 3 if i % 2 == 0 else 2.5), voix, 0.5)
+        if i >= 12:
+            tr.cuivres(tr.t(b), [n - 12 for n in voix], tr.beat * 3.6, 0.42)
+            if i % 4 == 3:
+                tr.cuivres(tr.t(b, 1.5), voix, 0.18, 0.7)
+                tr.cuivres(tr.t(b, 2.5), voix, 0.55, 0.7, True)
+    _chant(lambda t, n, d, g: tr.vibraphone(t, n, g), tr, off, CHANT_N)
+    _chant(tr.bouchee, tr, off + 12, CHANT_N, 0, 0.8)
+    _chant(lambda t, n, d, g: tr.vibraphone(t, n, g), tr, off + 12, CHANT_N, -12, 0.6)
+
+
+# « Le Colosse Zénith » : sol mineur, 184 à la noire, toms de jungle et cuivres graves.
+GM6 = ((43, 3), (58, 62, 64, 67))
+ZE7 = ((39, 4), (58, 61, 63, 67))
+ZD7 = ((38, 4), (57, 60, 63, 66))
+ZC6 = ((36, 3), (57, 60, 63, 67))
+ZENITH = [GM6, GM6, GM6, GM6, ZE7, ZE7, ZD7, ZD7] * 2 + [ZC6, ZC6, GM6, GM6, ZE7, ZE7, ZD7, ZD7] + [GM6, GM6, GM6, GM6, ZE7, ZE7, ZD7, ZD7]
+CHANT_Z = [(67, 1), (70, .5), (74, 1.5), (73, .5), (74, .5), (70, 1), (67, 1), (None, 2),
+           (67, 1), (70, .5), (76, 1.5), (74, .5), (76, .5), (74, 1), (70, 1), (None, 2),
+           (79, 1), (75, .5), (73, 1.5), (70, 1), (75, 1), (73, 1), (70, 1), (67, 1),
+           (72, .5), (75, .5), (78, 2), (75, 1), (74, 3), (None, 1)]
+CHANT_ZB = [(84, 1.5), (81, .5), (79, 2), (75, 1), (79, 1), (84, 2), (82, 1.5), (79, .5), (76, 2), (74, 1), (76, 1), (79, 2),
+            (82, 1.5), (79, .5), (75, 2), (73, 1), (75, 1), (79, 2), (78, 1.5), (81, .5), (84, 2), (81, 1), (78, 1), (74, 2)]
+
+
+def compose_zenith(tr, off):
+    for i in range(32):
+        b = off + i
+        basse, voix = ZENITH[i]
+        # L'ostinato de toms ne s'arrête jamais : la machine avance.
+        for k, n, g in ((0, 38, 1.0), (.5, 38, .45), (1, 43, .7), (1.5, 38, .75), (2, 38, .6), (2.5, 43, .8), (3, 38, .9), (3.5, 45, .6)):
+            tr.tom(tr.t(b, k), n, g * 0.85, 0.35 if n == 38 else 0.62)
+        for k in (0, 1, 2, 3):
+            tr.contrebasse(tr.t(b, k), basse[0] + (0, 0, 7, 0)[k], 1.05)
+            tr.cymbale(tr.t(b, k), 0.7, 0.3)
+        for k in (1, 3):
+            tr.charley(tr.t(b, k), 1.0)
+            tr.balai(tr.t(b, k), 0.7)
+        # Grondement grave des trombones.
+        tr.cuivres(tr.t(b), (basse[0], basse[0] + 7, basse[0] + 12), tr.beat * (1.4 if i % 2 == 0 else 0.5), 0.95)
+        tr.cuivres(tr.t(b, 2.5), (basse[0], basse[0] + 12), tr.beat * 0.4, 0.85)
+        if i % 2 == 1 or i >= 16:
+            tr.cuivres(tr.t(b, 2.5), voix, 0.15, 0.7)
+            tr.cuivres(tr.t(b, 3.5), voix, 0.3, 0.75, True)
+        if i % 8 == 7:
+            for k in range(8):
+                tr.balai(tr.t(b, k * 0.5), 0.5 + k * 0.07)
+        # Le tic-tac de l'horloge.
+        for k in range(4):
+            m = int(0.04 * RATE)
+            tr.put(tr.t(b, k + 0.5), osc("sine", 2100 if k % 2 == 0 else 1650, m) * env_exp(m, 70) * 0.13, 0.75)
+    _chant(tr.bouchee, tr, off, CHANT_Z, 0, 1.0)
+    _chant(tr.bouchee, tr, off + 8, CHANT_Z, 0, 0.9)
+    _chant(lambda t, n, d, g: tr.cuivres(t, (n, n - 12), d, g), tr, off + 8, CHANT_Z, 0, 0.8)
+    _chant(tr.clarinette, tr, off + 16, CHANT_ZB, 0, 1.2)
+    _chant(lambda t, n, d, g: tr.cuivres(t, (n - 12,), d, g), tr, off + 16, CHANT_ZB, 0, 0.7)
+    _chant(lambda t, n, d, g: tr.cuivres(t, (n, n - 5, n - 12), d, g), tr, off + 24, CHANT_Z, 0, 0.95)
+
+
 if __name__ == "__main__":
+    # « python tools/make_music.py affiche affiche_boss » ne refait que ces morceaux.
+    choix = sys.argv[1:]
     np.random.seed(9)
     os.makedirs(OUT, exist_ok=True)
     for name, bpm, bars, fn, verb in (
@@ -503,14 +759,26 @@ if __name__ == "__main__":
         ("boss", 172, 16, compose_boss, 0.08),
         ("course", 166, 16, compose_course, 0.08),
     ):
+        if choix and name not in choix:
+            continue
         tr = Tracker(bpm, bars)
         twice(tr, fn)
         left, right = tr.render(verb)
         save_wav(os.path.join(OUT, name + ".wav"), left, right, 0.88)
         print("musique", name, "%.1f s" % (len(left) / RATE))
     for name, bpm, bars, beats, fn in (("feerie", 168, 32, 3, compose_feerie), ("feerie_boss", 150, 16, 4, compose_dragon)):
+        if choix and name not in choix:
+            continue
         fe = Feerique(bpm, bars, beats)
         twice(fe, fn)
         left, right = fe.render()
+        save_wav(os.path.join(OUT, name + ".wav"), left, right, 0.88)
+        print("musique", name, "%.1f s" % (len(left) / RATE))
+    for name, bpm, bars, fn in (("affiche", 148, 32, compose_affiche), ("affiche_nuit", 118, 24, compose_nuit), ("affiche_boss", 184, 32, compose_zenith)):
+        if choix and name not in choix:
+            continue
+        sw = Swing(bpm, bars, 4, 0.6 if bpm > 170 else 0.65)
+        twice(sw, fn)
+        left, right = sw.render()
         save_wav(os.path.join(OUT, name + ".wav"), left, right, 0.88)
         print("musique", name, "%.1f s" % (len(left) / RATE))

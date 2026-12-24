@@ -18,7 +18,12 @@ static func make_laser(color: Color, length: float = 1.8, thickness: float = 0.0
 	var p := Projectile.new()
 	var mi := MeshInstance3D.new()
 	mi.mesh = Res.capsule(thickness, length)
-	mi.material_override = Feerie.mat(color.lerp(Color.WHITE, 0.45), 0.6) if Feerie.on else Res.glow_mat(color, 2.2)
+	if Affiche.on:
+		# Aéropolis : fuseaux turquoise cernés de noir (les tirs ennemis sont ronds et rouges).
+		mi.material_override = Affiche.plat(Affiche.TURQUOISE, 0.05)
+		mi.scale = Vector3(1.3, 1.35, 1.3)
+	else:
+		mi.material_override = Feerie.mat(color.lerp(Color.WHITE, 0.45), 0.6) if Feerie.on else Res.glow_mat(color, 2.2)
 	if Feerie.on:
 		mi.scale = Vector3(1.7, 1.0, 1.7)
 	mi.rotation.x = PI / 2.0
@@ -29,6 +34,10 @@ static func make_laser(color: Color, length: float = 1.8, thickness: float = 0.0
 
 static func make_orb(color: Color, size: float = 0.35) -> Projectile:
 	var p := Projectile.new()
+	if Affiche.on:
+		p.add_child(Affiche.cocarde(size * 1.3))
+		p.radius = size
+		return p
 	if Feerie.on:
 		# Luméria : les tirs ennemis sont des étoiles qui tournent, cernées d'encre.
 		var st := Feerie.piece("etoile", Feerie.mat(color.lerp(Color.WHITE, 0.2), 0.5))
@@ -77,6 +86,21 @@ static func make_missile(small: bool = false) -> Projectile:
 	grad.set_color(0, Color(1, 1, 1, 1))
 	grad.set_color(1, Color(1, 0.2, 0.05, 0))
 	trail.color_ramp = grad
+	if Affiche.on:
+		# Torpille d'or et traits de vitesse.
+		body.mesh = Affiche.mesh("torpille")
+		body.material_override = Affiche.mat("objet")
+		body.rotation = Vector3(0, PI, 0)
+		body.scale = Vector3.ONE * 1.5
+		trail.mesh = Res.capsule(0.12, 1.6)
+		trail.material_override = Affiche.plat(Color("FBF3DF"))
+		trail.color_ramp = null
+		trail.amount = 6
+		trail.direction = Vector3(0, 0, 1)
+		trail.spread = 0.0
+		trail.initial_velocity_min = 4.0
+		trail.initial_velocity_max = 6.0
+		trail.particle_flag_align_y = true
 	if Feerie.on:
 		# Traînée de pétales.
 		body.material_override = Feerie.mat(Feerie.ROSE, 0.4)

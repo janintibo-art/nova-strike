@@ -64,7 +64,7 @@ sont sur la page **Releases → « dernier »** :
 
 ## Menus
 
-- **Menu principal** : jouer, Luméria (planète féerique), course, options, meilleurs scores, quitter.
+- **Menu principal** : jouer, Luméria (planète féerique), Aéropolis (cité-affiche), course, options, meilleurs scores, quitter.
 - **Options** (gardées entre deux parties) : volume de la musique, volume des effets,
   difficulté (facile / normal / difficile), secousses de l'écran.
 - **Graphismes** (dans Options) : BAS (petites machines), NORMAL, HAUT (occlusion ambiante,
@@ -119,7 +119,16 @@ sont sur la page **Releases → « dernier »** :
   **la Nuit des fées** (lune, lucioles, lanternes). Les créatures sont ensorcelées : on ne les détruit pas,
   on les délivre, et elles éclatent en pétales. Leurs tirs sont des étoiles. Le Gardien devient le
   **Grand Hibou**, la tranchée un **tunnel de ronces** fleuri, et le boss est le **Dragon-Lune**.
-  Après Luméria, le voyage revient sur Élysion et continue sans fin.
+  Après Luméria, cap sur Aéropolis.
+- **Aéropolis, la cité-affiche** (secteurs 9 et 10, ou directement par le menu principal) :
+  une affiche de voyage des années 1930 dans laquelle on vole. Une avenue de laque noire au-dessus des nuages,
+  des gratte-ciel à degrés bordés d'or, et des colosses qui joignent les mains au-dessus de la route et tournent
+  la tête vers toi. **Matin d'exposition** (secteur 9), puis **Minuit jazz** (secteur 10).
+  Les ennemis sont des machines Art déco : hirondelles de laque, avions de course, lévriers chromés, paquebots
+  volants, phares, globes. Le gardien devient la **Grande Radio**, et la tranchée se vole **entre deux express géants**.
+  Boss : le **Colosse Zénith** (vise son horloge en phase 2 ; en phase 3 il fait basculer le jour en nuit, ou l'inverse).
+  Un code simple : tout ce qui est **rouge vermillon** fait mal, tout ce qui est **turquoise** est à toi.
+  Trois musiques de big band originales. Après Aéropolis, le voyage revient sur Élysion et continue sans fin.
 - **Crédits et boutique** : les ennemis lâchent des cristaux dorés qui filent vers le vaisseau.
   Après chaque boss, la boutique propose arme +1, cadence de tir, options latérales,
   blindage, réparation, vie supplémentaire et super tir chargé
@@ -182,12 +191,16 @@ shaders/world_sky, ocean  ciel de planète et mer d'Élysion
 scripts/feerie.gd         style de Luméria : peinture, encre, créatures et Dragon-Lune (modèles faits en code)
 scripts/feerie_monde.gd   paysage de Luméria : vallée, forêt, arches, châteaux, pétales et lucioles
 shaders/feerie*           peinture, contours, ciel, sol et pétales de Luméria
+scripts/affiche.gd        style d'Aéropolis : panneaux à l'aérographe, ennemis et Colosse Zénith (modèles faits en code)
+scripts/affiche_monde.gd  ville d'Aéropolis : avenue, gratte-ciel, colosses, brume et confettis
+shaders/affiche*          ciel en rayons, encres, avenue, mer de brume et tirs en cocarde d'Aéropolis
 scripts/enemy.gd          ennemis et leurs motifs de vol
 shaders/                  ciel étoilé, planètes, atmosphères, anneaux, rayon
 assets/models/*.glb       modèles générés par tools/blender/make_models.py
 scripts/audio.gd          son 3D, bus Musique/Effets/Interface, fondus de musique
 assets/sfx/*.wav          bruitages générés par tools/make_sfx.py
-assets/music/*.wav        musiques (titre, combat, boss, course, feerie, feerie_boss) générées par tools/make_music.py
+assets/music/*.wav        musiques (titre, combat, boss, course, feerie, feerie_boss,
+                          affiche, affiche_nuit, affiche_boss) générées par tools/make_music.py
 tools/audio_dsp.py        boîte à outils de synthèse (filtres, réverbération, supersaw)
 .github/workflows/        compilation automatique (.exe + .apk)
 ```
@@ -221,6 +234,7 @@ godot --fixed-fps 30 -- --capture=captures --shots=4,8 --prefix=jeu --wave=1 --s
 # Kraken : --wave=30   créatures : --wave=26
 # monde d'Élysion : --wave=25 (jour) ou --wave=31 (nuit)   plongée dans le trou noir : --wave=20 --wormhole-at=1
 # Luméria : --feerie --wave=1 (jour, 1 à 6) ou --wave=7 (nuit, 7 à 12)   Dragon-Lune : --feerie --wave=6
+# Aéropolis : --affiche --wave=1 (jour, 1 à 6) ou --wave=7 (nuit, 7 à 12)   Colosse : --affiche --wave=6 --boss-hp=0.6
 # arme spéciale : --special=laser (bombe, drones, miroir) --special-at=5   écran de choix : --menu=arsenal
 # boss final : --wave=24 --boss-hp=0.3 (phase 3)   fin du jeu : --wave=24 --victory-at=3
 # course : --race=1 (0 à 5)   plus loin sur la piste : --race-skip=1500   choix du circuit : --menu=course

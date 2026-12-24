@@ -7,6 +7,9 @@ static func explosion(parent: Node, pos: Vector3, size: float = 1.0, color: Colo
 	if Feerie.on:
 		_petals(parent, pos, size)
 		return
+	if Affiche.on:
+		_astre(parent, pos, size)
+		return
 	# La position est donnée avant l'entrée dans la scène, sinon les particules
 	# partent du centre du monde pendant la première image.
 	var root := Node3D.new()
@@ -61,6 +64,39 @@ static func _petals(parent: Node, pos: Vector3, size: float) -> void:
 	tw.tween_callback(root.queue_free)
 
 
+## Aéropolis : une étoile plate s'ouvre et se referme, puis une poignée de confettis. Ni feu, ni fumée.
+static func _astre(parent: Node, pos: Vector3, size: float) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	parent.add_child(root)
+	var e := Affiche.piece("astre", "objet")
+	e.position.z = -1.5
+	e.rotation.z = randf() * TAU
+	e.scale = Vector3.ONE * 0.05
+	root.add_child(e)
+	var r := 2.6 * sqrt(size) + size * 0.6
+	var tw := root.create_tween()
+	tw.tween_property(e, "scale", Vector3.ONE * r, 0.12).set_ease(Tween.EASE_OUT)
+	tw.tween_property(e, "scale", Vector3(r, r, r) * 0.02, 0.35).set_ease(Tween.EASE_IN)
+	tw.tween_callback(e.hide)
+	tw.tween_interval(1.0)
+	tw.tween_callback(root.queue_free)
+	root.add_child(_confettis(mini(int(8 + size * 5.0), 40), 1.3, 6.0 * sqrt(size), 0.55))
+
+
+static func _confettis(nb: int, vie: float, v: float, taille: float) -> CPUParticles3D:
+	var p := _burst(nb, vie, v * 0.4, v * 1.6, taille * 0.6, taille * 1.2, Color.WHITE)
+	p.mesh = Affiche.mesh("losange")
+	p.material_override = Affiche.plat(Color("E2B04A")) if nb % 2 == 0 else Affiche.plat(Color("FBF3DF"))
+	p.gravity = Vector3(0, -4.0, 0)
+	p.angle_min = -180.0
+	p.angle_max = 180.0
+	p.angular_velocity_min = -300.0
+	p.angular_velocity_max = 300.0
+	p.color_ramp = null
+	return p
+
+
 static func sparks(parent: Node, pos: Vector3, color: Color = Color(3, 2.5, 1.5)) -> void:
 	var p := _burst(10, 0.3, 6.0, 14.0, 0.12, 0.25, color)
 	if Feerie.on:
@@ -68,6 +104,9 @@ static func sparks(parent: Node, pos: Vector3, color: Color = Color(3, 2.5, 1.5)
 		p.mesh = Feerie.mesh("petale")
 		p.material_override = Feerie.mat(Color.WHITE, 0.4, false)
 		p.color_ramp = null
+	if Affiche.on:
+		p.queue_free()
+		p = _confettis(5, 0.3, 7.0, 0.3)
 	p.position = pos
 	parent.add_child(p)
 	var tw := p.create_tween()

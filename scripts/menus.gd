@@ -188,7 +188,7 @@ func open(id: String) -> void:
 	if game.xr_active:
 		help = "Stick : choisir et régler   Gâchette : valider   Bouton B : retour"
 	hud.open_menu(_title(), help)
-	hud.set_menu_shift(205.0 if id == "title" else 0.0)
+	hud.set_menu_shift(172.0 if id == "title" else 0.0)
 	refresh()
 
 
@@ -242,7 +242,7 @@ func _row(text: String, mid: String = "", right: String = "", ok: bool = true) -
 func _rows() -> Array:
 	match current:
 		"title":
-			var r := [_row("JOUER"), _row("LUMÉRIA, PLANÈTE FÉERIQUE"), _row("COURSE"), _row("OPTIONS"), _row("MEILLEURS SCORES")]
+			var r := [_row("JOUER"), _row("LUMÉRIA, PLANÈTE FÉERIQUE"), _row("AÉROPOLIS, LA CITÉ-AFFICHE"), _row("COURSE"), _row("OPTIONS"), _row("MEILLEURS SCORES")]
 			if not OS.has_feature("mobile"):
 				r.append(_row("QUITTER"))
 			return r
@@ -346,6 +346,8 @@ func _desc() -> String:
 			if sel == 1:
 				return "Une planète de conte de fées, peinte comme un livre d'images : champignons géants, rivière de lumière et Dragon-Lune. Délivre les créatures ensorcelées !"
 			if sel == 2:
+				return "Une ville géante dessinée comme une affiche des années 30 : gratte-ciel d'or, colosses qui te suivent du regard et big band. Réveille le Colosse Zénith !"
+			if sel == 3:
 				return "Mode COURSE : 6 circuits de folie et 3 grandes courses de combat (armes et pièges sur la route), 3 tours contre 5 pilotes."
 			return "Déplacement : flèches ou ZQSD   Tir : Espace   Super tir : B   Spécial : E   Tonneau : R   Vue : V   Pause : Échap"
 	return ""
@@ -405,12 +407,16 @@ func activate(dir: int) -> void:
 					game.first_sector = SpaceEnv.FIRST_FAIRY
 					close()
 					game.start_from_menu()
-				2: game.open_race_select()
-				3: open("options")
-				4:
+				2:
+					game.first_sector = SpaceEnv.FIRST_CITY
+					close()
+					game.start_from_menu()
+				3: game.open_race_select()
+				4: open("options")
+				5:
 					last_rank = -1
 					open("scores")
-				5: get_tree().quit()
+				6: get_tree().quit()
 		"options":
 			_change_option(dir)
 		"pause":
@@ -525,7 +531,7 @@ func back() -> void:
 				get_tree().quit()
 		"course":
 			open("title")
-			sel = 2
+			sel = 3
 			refresh()
 		"course_fin":
 			game.open_race_select()

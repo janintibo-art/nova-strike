@@ -23,6 +23,8 @@ const COLORS := [
 	[Color(0.3, 1.0, 0.7), Color(1.0, 0.3, 0.4), Color(0.5, 0.7, 1.0)],
 	[Color(1.0, 0.8, 0.4), Color(1.0, 0.35, 0.55), Color(1.0, 0.95, 0.5)],
 	[Color(0.5, 0.9, 1.0), Color(1.0, 0.35, 0.65), Color(1.0, 0.95, 0.5)],
+	[Color(0.85, 0.6, 0.25), Color(0.89, 0.15, 0.1), Color(1.0, 0.95, 0.85)],
+	[Color(0.85, 0.65, 0.25), Color(0.89, 0.15, 0.1), Color(1.0, 0.95, 0.85)],
 ]
 
 var duration := 24.0
@@ -39,6 +41,10 @@ var _danger: Material
 var _open: Material
 ## Luméria : la tranchée devient un tunnel de ronces fleuries.
 var _fairy := false
+## Aéropolis : deux express géants roulent de chaque côté, et on file entre eux.
+var _city := false
+var _doses := {}
+var _wagons: Array[Node3D] = []
 var _kind := 0
 var _rise := 0.0
 
@@ -47,7 +53,20 @@ func start(sector: int, p_duration: float = 24.0) -> void:
 	duration = p_duration
 	var c: Array = COLORS[SpaceEnv.env_index(sector) % COLORS.size()]
 	_fairy = Feerie.on
-	if _fairy:
+	_city = Affiche.on
+	if _city:
+		_hull = _encre(Affiche.T)
+		_dark = _encre(Affiche.S)
+		_strip = _encre(Affiche.O)
+		_danger = _encre(Affiche.ROUGE)
+		_open = _encre(Affiche.I)
+		for i in SEG_COUNT:
+			for side in [-1.0, 1.0]:
+				var w := Affiche.piece("wagon_g" if side < 0.0 else "wagon_d", "train")
+				w.position = Vector3(side * HALF_W, 0, 30.0 - i * SEG_LEN)
+				add_child(w)
+				_wagons.append(w)
+	elif _fairy:
 		_hull = Feerie.motif_mat(Color(0.45, 0.82, 0.52), 1.7)
 		_dark = Feerie.motif_mat(Color(0.95, 0.74, 0.86), 2.6)
 		_strip = Feerie.mat(c[0], 0.9, false)
@@ -63,6 +82,13 @@ func start(sector: int, p_duration: float = 24.0) -> void:
 	# La tranchée monte du sol au début (on voit les murs se dresser).
 	_rise = 1.0
 	position.y = -30.0
+
+
+## En Aéropolis un matériau ne sert que d'étiquette : _box choisit le panneau peint correspondant.
+func _encre(dose: Color) -> Material:
+	var m := StandardMaterial3D.new()
+	_doses[m] = dose
+	return m
 
 
 func _metal(c: Array) -> void:
@@ -81,10 +107,14 @@ func _metal(c: Array) -> void:
 
 func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = size
-	m.mesh = b
-	m.material_override = mat
+	if _city:
+		m.mesh = Affiche.boite(size, _doses[mat])
+		m.material_override = Affiche.mat("train")
+	else:
+		var b := BoxMesh.new()
+		b.size = size
+		m.mesh = b
+		m.material_override = mat
 	m.position = pos
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(m)
@@ -95,6 +125,14 @@ func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> MeshIns
 func _segment(i: int) -> Node3D:
 	var s := Node3D.new()
 	var h := TOP_Y - FLOOR_Y
+	if _city:
+		# Le ballast et les rails d'or ; les murs sont les trains, plus lents (voir _process).
+		_box(s, Vector3(HALF_W * 2.0 + 4.0, 0.6, SEG_LEN), Vector3(0, FLOOR_Y - 0.6, 0), _dark)
+		for x in [-9.0, -5.0, 5.0, 9.0]:
+			_box(s, Vector3(0.3, 0.3, SEG_LEN), Vector3(x, FLOOR_Y - 0.15, 0), _strip)
+		for k in 4:
+			_box(s, Vector3(HALF_W * 1.7, 0.2, 1.1), Vector3(0, FLOOR_Y - 0.25, (k - 1.5) * 6.0), _hull)
+		return s
 	_box(s, Vector3(HALF_W * 2.0 + 2.0, 0.6, SEG_LEN), Vector3(0, FLOOR_Y - 0.3, 0), _dark)
 	_box(s, Vector3(HALF_W * 2.0, 0.25, 1.2), Vector3(0, FLOOR_Y + 0.1, -SEG_LEN * 0.5 + 0.6), _hull)
 	for side in [-1.0, 1.0]:
@@ -133,6 +171,10 @@ func _process(delta: float) -> void:
 		s.position.z += dz
 		if s.position.z > 30.0 + SEG_LEN * 0.5:
 			s.position.z -= SEG_LEN * SEG_COUNT
+	for w in _wagons:
+		w.position.z += dz * 0.26
+		if w.position.z > 30.0 + SEG_LEN * 0.5:
+			w.position.z -= SEG_LEN * SEG_COUNT
 	for o in _obstacles.duplicate():
 		o.set_meta("prev_z", o.position.z)
 		o.position.z += dz
@@ -196,6 +238,12 @@ func _spawn_obstacle() -> void:
 		# Bord lumineux « danger » côté ouverture.
 		_box(o, Vector3(rect.size.x, 0.2, 0.3), Vector3(c.x, rect.position.y + rect.size.y, 1.05), _danger)
 		_box(o, Vector3(rect.size.x, 0.2, 0.3), Vector3(c.x, rect.position.y, 1.05), _danger)
+	if _city:
+		# Signaux de voie : filets d'or sur la face, pour lire l'épaisseur de loin.
+		for rect in blocks:
+			var c := rect.get_center()
+			for q in [0.25, 0.5, 0.75]:
+				_box(o, Vector3(maxf(rect.size.x - 0.8, 0.2), 0.16, 0.2), Vector3(c.x, rect.position.y + rect.size.y * q, 1.05), _strip)
 	if _fairy:
 		# Des massifs de fleurs habillent les obstacles, sans dépasser dans l'ouverture.
 		for rect in blocks:

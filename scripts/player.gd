@@ -84,6 +84,30 @@ func _ready() -> void:
 	add_child(_shield)
 
 
+## Aéropolis : flammes en aplat turquoise (une lueur additive disparaît sur un ciel crème).
+func flat_flames(on: bool) -> void:
+	for p in _flames:
+		if not p.has_meta("mesh"):
+			p.set_meta("mesh", p.mesh)
+			p.set_meta("ramp", p.color_ramp)
+		if on:
+			var s := SphereMesh.new()
+			s.radius = 0.5
+			s.height = 1.0
+			s.radial_segments = 8
+			s.rings = 4
+			p.mesh = s
+			p.material_override = Affiche.plat(Color("7FE9DC"))
+			p.color_ramp = null
+		else:
+			p.mesh = p.get_meta("mesh")
+			p.material_override = null
+			p.color_ramp = p.get_meta("ramp")
+
+
+var _flames: Array[CPUParticles3D] = []
+
+
 func _engine_flame() -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.amount = 28
@@ -108,6 +132,7 @@ func _engine_flame() -> CPUParticles3D:
 	q.size = Vector2(0.55, 0.55)
 	q.material = Res.additive_mat(Color(0.18, 0.4, 0.95))
 	p.mesh = q
+	_flames.append(p)
 	return p
 
 

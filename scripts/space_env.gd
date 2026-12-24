@@ -16,6 +16,9 @@ const WORLD_SKY_SHADER := preload("res://shaders/world_sky.gdshader")
 const FIRST_WORLD := 4
 ## Premier décor de Luméria, la planète féerique, dans SECTORS.
 const FIRST_FAIRY := 6
+## Premier décor d'Aéropolis, la cité-affiche, dans SECTORS.
+const FIRST_CITY := 8
+const CITY_SKY := preload("res://shaders/affiche_ciel.gdshader")
 const FAIRY_SKY := preload("res://shaders/feerie_ciel.gdshader")
 ## Couleurs de l'abîme par secteur : fond, nuages, lueur (couche haute puis couche basse).
 const ABYSS := [
@@ -27,6 +30,8 @@ const ABYSS := [
 	[Color(0.05, 0.0, 0.08), Color(0.5, 0.15, 0.6), Color(1.0, 0.6, 1.0), Color(0.08, 0.0, 0.05), Color(0.6, 0.05, 0.3), Color(1.0, 0.4, 0.7)],
 	[Color(0.3, 0.2, 0.5), Color(1.0, 0.8, 0.9), Color(1.0, 0.9, 0.7), Color(0.2, 0.2, 0.5), Color(0.6, 0.6, 1.0), Color(0.8, 1.0, 0.9)],
 	[Color(0.05, 0.02, 0.15), Color(0.4, 0.3, 0.8), Color(1.0, 0.7, 1.0), Color(0.03, 0.02, 0.15), Color(0.3, 0.2, 0.7), Color(0.5, 1.0, 0.9)],
+	[Color(0.3, 0.3, 0.25), Color(1.0, 0.9, 0.7), Color(1.0, 0.9, 0.6), Color(0.2, 0.3, 0.3), Color(0.5, 0.7, 0.65), Color(1.0, 0.9, 0.6)],
+	[Color(0.03, 0.05, 0.15), Color(0.2, 0.3, 0.55), Color(1.0, 0.85, 0.5), Color(0.02, 0.04, 0.12), Color(0.15, 0.25, 0.5), Color(1.0, 0.85, 0.5)],
 ]
 
 ## Les trois secteurs. Couleurs du ciel, soleil, lumière d'ambiance, planètes, poussière.
@@ -220,10 +225,53 @@ const SECTORS := [
 				"etoiles": 1.2, "arc": 0.0, "voile": 0.55},
 		},
 	},
+	{
+		# Aéropolis, la cité-affiche : une affiche de voyage des années 1930 (voir affiche.gd et affiche_monde.gd).
+		"name": "AÉROPOLIS, MATIN D'EXPOSITION",
+		"nebula": [Color(0, 0, 0), Color(0, 0, 0), Color(0, 0, 0)],
+		"nebula_strength": 0.0,
+		"galaxy": Vector3(0, 1, 0),
+		"sun_dir": Vector3(-0.35, 0.6, -0.7),
+		"sun_color": Color(1.0, 0.95, 0.85),
+		"sun_sky": Color(1.0, 0.95, 0.85),
+		"sun_energy": 1.0,
+		"ambient": Color(0.7, 0.7, 0.7),
+		"fill": Color(0.9, 0.85, 0.7),
+		"dust": Color(1.0, 1.0, 1.0, 0.0),
+		"rocks": 0,
+		"planets": [],
+		"affiche": {
+			"encres": {"ciel_a": Color("F6E8C8"), "ciel_b": Color("7DBDAE"), "haut": Color("F0D9A0"), "astre": Color("FFF8E6"),
+				"brume_c": Color("F4E7CB"), "sombre": Color("10222B"), "teinte": Color("1F5D66"), "orr": Color("C8963E"),
+				"ivoire": Color("FBF3DF"), "aureole": 0.5, "nuit": 0.0},
+			"ennemis": {"sombre": Color("0B171D"), "teinte": Color("17343B"), "orr": Color("D29A35")},
+		},
+	},
+	{
+		"name": "AÉROPOLIS, MINUIT JAZZ",
+		"nebula": [Color(0, 0, 0), Color(0, 0, 0), Color(0, 0, 0)],
+		"nebula_strength": 0.0,
+		"galaxy": Vector3(0, 1, 0),
+		"sun_dir": Vector3(-0.35, 0.6, -0.7),
+		"sun_color": Color(1.0, 0.95, 0.85),
+		"sun_sky": Color(1.0, 0.95, 0.85),
+		"sun_energy": 1.0,
+		"ambient": Color(0.7, 0.7, 0.7),
+		"fill": Color(0.9, 0.85, 0.7),
+		"dust": Color(1.0, 1.0, 1.0, 0.0),
+		"rocks": 0,
+		"planets": [],
+		"affiche": {
+			"encres": {"ciel_a": Color("141F47"), "ciel_b": Color("34508F"), "haut": Color("070C1F"), "astre": Color("F2E6C8"),
+				"brume_c": Color("2E4680"), "sombre": Color("050914"), "teinte": Color("1C6A66"), "orr": Color("D9A441"),
+				"ivoire": Color("F2E6C8"), "aureole": 0.3, "nuit": 1.0},
+			"ennemis": {"sombre": Color("4A5560"), "teinte": Color("E9DDC0"), "orr": Color("D9A441")},
+		},
+	},
 ]
 
-## Signale l'entrée ou la sortie du style « livre d'images » (le vaisseau change aussi).
-signal look_changed(fairy: bool)
+## Signale un changement de style (le vaisseau change aussi) : 0 normal, 1 livre d'images, 2 affiche.
+signal look_changed(style: int)
 
 ## Direction vers le soleil.
 var sun_dir := Vector3(-0.55, 0.32, -1.0).normalized()
@@ -319,11 +367,23 @@ static func env_index(sec: int) -> int:
 
 
 func is_world() -> bool:
-	return SECTORS[sector].has("world") or is_fairy()
+	return SECTORS[sector].has("world") or is_fairy() or is_city()
 
 
 func is_fairy() -> bool:
 	return SECTORS[sector].has("feerie")
+
+
+func is_city() -> bool:
+	return SECTORS[sector].has("affiche")
+
+
+## Style d'un secteur : "", "world" (Élysion), "feerie" (Luméria) ou "affiche" (Aéropolis).
+static func style_of(sec: int) -> String:
+	for k in ["world", "feerie", "affiche"]:
+		if SECTORS[env_index(sec)].has(k):
+			return k
+	return ""
 
 
 func apply_sector(index: int) -> void:
@@ -508,15 +568,18 @@ var _fairy_sky: ShaderMaterial
 ## Luméria : ciel peint, vallée enchantée, couleurs franches (pas de rendu « cinéma »).
 func _apply_fairy(s: Dictionary) -> void:
 	var active := s.has("feerie")
-	var changed: bool = active != Feerie.on
+	var ville := s.has("affiche")
+	var peint := active or ville
+	var changed: bool = active != Feerie.on or ville != Affiche.on
 	Feerie.on = active
-	_env.tonemap_mode = Environment.TONE_MAPPER_LINEAR if active else Environment.TONE_MAPPER_ACES
-	_env.adjustment_saturation = 1.08 if active else 1.15
-	_env.adjustment_contrast = 1.0 if active else 1.05
-	_env.glow_hdr_threshold = (1.0 if s["feerie"]["nuit"] > 0.5 else 1.8) if active else 1.6
-	_env.ssao_enabled = quality >= 2 and not active
-	_env.ssil_enabled = quality >= 3 and not _vr and not active
-	_dust.visible = not active and not racing
+	Affiche.on = ville
+	_env.tonemap_mode = Environment.TONE_MAPPER_LINEAR if peint else Environment.TONE_MAPPER_ACES
+	_env.adjustment_saturation = 1.0 if ville else (1.08 if active else 1.15)
+	_env.adjustment_contrast = 1.0 if peint else 1.05
+	_env.glow_hdr_threshold = 1.8 if ville else ((1.0 if s["feerie"]["nuit"] > 0.5 else 1.8) if active else 1.6)
+	_env.ssao_enabled = quality >= 2 and not peint
+	_env.ssil_enabled = quality >= 3 and not _vr and not peint
+	_dust.visible = not peint and not racing
 	if _fairy != null:
 		_fairy.visible = active
 		_fairy.process_mode = Node.PROCESS_MODE_INHERIT if active else Node.PROCESS_MODE_DISABLED
@@ -536,8 +599,55 @@ func _apply_fairy(s: Dictionary) -> void:
 		_fairy.set_night(w["nuit"])
 		for m in _abyss:
 			m.visible = false
+	if _city != null:
+		_city.visible = ville
+		_city.process_mode = Node.PROCESS_MODE_INHERIT if ville else Node.PROCESS_MODE_DISABLED
+	if ville:
+		if _city_sky == null:
+			_city_sky = ShaderMaterial.new()
+			_city_sky.shader = CITY_SKY
+			Affiche.register("ciel", _city_sky)
+		_env.sky.sky_material = _city_sky
+		if _city == null:
+			_city = AfficheMonde.new()
+			_city.quality = quality
+			add_child(_city)
+		# Matin et minuit se répondent : le boss fait basculer l'un vers l'autre.
+		_city.set_look(s["affiche"], SECTORS[FIRST_CITY + (1 if sector == FIRST_CITY else 0)]["affiche"])
+		for m in _abyss:
+			m.visible = false
 	if changed:
-		look_changed.emit(active)
+		look_changed.emit(2 if ville else (1 if active else 0))
+
+
+var _city: AfficheMonde
+var _city_sky: ShaderMaterial
+
+
+## Aéropolis pendant son boss : les colosses se retirent ; en dernière phase, le jour bascule.
+func city_boss(on: bool) -> void:
+	if _city != null:
+		_city.boss = on
+
+
+## Pendant le trou de ver : le tube traverserait l'avenue et les colosses. apply_sector remet la ville à la sortie.
+## Le ciel passe à minuit : la lumière du tube serait invisible sur le ciel crème du matin.
+func hide_city() -> void:
+	if is_city():
+		_city.quitter(SECTORS[FIRST_CITY + 1]["affiche"])
+
+
+## Faux dans les menus et l'arsenal : le grand titre d'Aéropolis attend le départ.
+var playing := true:
+	set(v):
+		playing = v
+		if _city != null:
+			_city.en_jeu = v
+
+
+func city_turn() -> void:
+	if _city != null:
+		_city.basculer()
 
 
 ## Trou noir du Noyau : horizon noir, disque d'accrétion incliné, et le halo du disque
@@ -686,6 +796,8 @@ func set_warp(amount: float) -> void:
 		_world.warp = amount
 	if _fairy != null:
 		_fairy.warp = amount
+	if _city != null:
+		_city.warp = amount
 	_dust.speed_scale = 1.0 + amount * 5.0
 	(_dust.mesh as BoxMesh).size = Vector3(0.04 + amount * 0.04, 0.04 + amount * 0.04, 2.2 + amount * 30.0)
 
@@ -733,10 +845,12 @@ func apply_quality(q: int, vr: bool = false) -> void:
 	_vr = vr
 	if _fairy != null:
 		_fairy.set_quality(q)
-	_env.ssao_enabled = q >= 2 and not is_fairy()
+	if _city != null:
+		_city.set_quality(q)
+	_env.ssao_enabled = q >= 2 and not is_fairy() and not is_city()
 	_env.ssao_radius = 1.6
 	_env.ssao_intensity = 1.6
-	_env.ssil_enabled = q >= 3 and not vr and not is_fairy()
+	_env.ssil_enabled = q >= 3 and not vr and not is_fairy() and not is_city()
 	_env.ssil_intensity = 0.8
 	var ultra := q >= 3 and not vr
 	RenderingServer.environment_set_ssao_quality(
