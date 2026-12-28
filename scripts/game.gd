@@ -410,9 +410,11 @@ func _setup_vr(real: bool) -> void:
 	add_child(vp)
 	hud.reparent(vp)
 	hud.vr_mode = true
+	hud._menu_desc.add_theme_font_size_override("font_size", 28)
+	hud._menu_help.add_theme_font_size_override("font_size", 26)
 	_xr_panel = MeshInstance3D.new()
 	var q := QuadMesh.new()
-	q.size = Vector2(3.6, 2.025)
+	q.size = PANNEAU
 	_xr_panel.mesh = q
 	var pm := StandardMaterial3D.new()
 	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -422,7 +424,7 @@ func _setup_vr(real: bool) -> void:
 	pm.albedo_texture = vp.get_texture()
 	_xr_panel.material_override = pm
 	_xr_panel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_xr_panel.position = Vector3(0, 1.2, -2.8)
+	_xr_panel.position = PANNEAU_LIEU
 	_xr_panel.rotation.x = deg_to_rad(-8.0)
 	if real and _panneau_net(vp, _xr_panel.transform, q.size):
 		pm.albedo_texture = null
@@ -455,6 +457,25 @@ func _setup_vr(real: bool) -> void:
 	apply_vr_mode()
 
 
+var _couche: OpenXRCompositionLayerQuad
+const PANNEAU := Vector2(3.6, 2.025)
+const PANNEAU_LIEU := Vector3(0, 1.2, -2.8)
+## Menu ouvert, le panneau est plus grand et vient à la hauteur des yeux : les lentilles du casque
+## (surtout celles du Quest 2) ne sont nettes qu'au centre du regard, un menu placé plus bas y paraît flou.
+const PANNEAU_MENU := 1.25
+
+
+func _placer_panneau(menu: bool) -> void:
+	var k := PANNEAU_MENU if menu else 1.0
+	var t := Transform3D(Basis(Vector3.RIGHT, deg_to_rad(-8.0)), PANNEAU_LIEU)
+	if menu:
+		t = Transform3D(Basis(), Vector3(0, clampf(_xr_head.position.y, 0.8, 2.1), PANNEAU_LIEU.z))
+	if _couche != null:
+		_couche.quad_size = PANNEAU * k
+		_couche.transform = t
+	_xr_panel.transform = t.scaled_local(Vector3(k, k, 1.0))
+
+
 ## Le panneau des menus et du tableau de bord, affiché directement par le casque : il garde toute sa finesse
 ## et suit la tête sans saccade, même quand le décor rame ou se dessine en moins fin.
 ## Renvoie faux si le casque ne sait pas le faire (on garde alors le panneau dessiné dans le décor).
@@ -468,6 +489,10 @@ func _panneau_net(vp: SubViewport, ou: Transform3D, taille: Vector2) -> bool:
 	c.sort_order = 1
 	c.transform = ou
 	c.layer_viewport = vp
+	# Réglages propres aux casques Meta, ignorés ailleurs : texte lissé puis accentué.
+	c.set("XR_FB_composition_layer_settings/manual/supersampling_mode", 2)
+	c.set("XR_FB_composition_layer_settings/manual/sharpening_mode", 2)
+	_couche = c
 	_xr_origin.add_child(c)
 	# Le casque mélange les transparences plus clair : fond du menu un peu plus opaque.
 	(hud._menu.get_theme_stylebox("panel") as StyleBoxFlat).bg_color.a = 0.95
@@ -569,6 +594,7 @@ func _nettete_menu() -> void:
 	if not xr_active or ouvert == _menu_net:
 		return
 	_menu_net = ouvert
+	_placer_panneau(ouvert)
 	_menu_baisses = 0
 	_gfx_clock = 0.0
 	_gfx_frames = 0
@@ -629,6 +655,8 @@ func apply_vr_mode() -> void:
 
 ## Recentre la vue VR (et la position de repos de la main pour le pilotage à la main).
 func recenter() -> void:
+	if _xr_panel != null:
+		_placer_panneau(menus.current != "")
 	_hand_rest_set = false
 	if xr_active and not vr_sim:
 		# Sans cet effacement, Godot 4.8 ajoute le nouveau recentrage à l'ancien et le menu part de travers.
