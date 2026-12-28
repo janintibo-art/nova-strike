@@ -424,6 +424,9 @@ func _setup_vr(real: bool) -> void:
 	_xr_panel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_xr_panel.position = Vector3(0, 1.2, -2.8)
 	_xr_panel.rotation.x = deg_to_rad(-8.0)
+	if real and _panneau_net(vp, _xr_panel.transform, q.size):
+		pm.albedo_texture = null
+		_xr_panel.visible = false
 	_xr_origin.add_child(_xr_panel)
 
 	var v := MeshInstance3D.new()
@@ -450,6 +453,25 @@ func _setup_vr(real: bool) -> void:
 	_sight.visible = false
 	actors.add_child(_sight)
 	apply_vr_mode()
+
+
+## Le panneau des menus et du tableau de bord, affiché directement par le casque : il garde toute sa finesse
+## et suit la tête sans saccade, même quand le décor rame ou se dessine en moins fin.
+## Renvoie faux si le casque ne sait pas le faire (on garde alors le panneau dessiné dans le décor).
+func _panneau_net(vp: SubViewport, ou: Transform3D, taille: Vector2) -> bool:
+	var c := OpenXRCompositionLayerQuad.new()
+	if not c.is_natively_supported():
+		c.free()
+		return false
+	c.quad_size = taille
+	c.alpha_blend = true
+	c.sort_order = 1
+	c.transform = ou
+	c.layer_viewport = vp
+	_xr_origin.add_child(c)
+	# Le casque mélange les transparences plus clair : fond du menu un peu plus opaque.
+	(hud._menu.get_theme_stylebox("panel") as StyleBoxFlat).bg_color.a = 0.95
+	return true
 
 
 ## Position de la tête selon le mode VR, appelée à chaque image.
