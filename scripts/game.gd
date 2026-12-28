@@ -424,6 +424,9 @@ func _setup_vr(real: bool) -> void:
 	_xr_panel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_xr_panel.position = Vector3(0, 1.2, -2.8)
 	_xr_panel.rotation.x = deg_to_rad(-8.0)
+	if real and _panneau_net(vp, _xr_panel.transform, q.size):
+		pm.albedo_texture = null
+		_xr_panel.visible = false
 	_xr_origin.add_child(_xr_panel)
 
 	var v := MeshInstance3D.new()
@@ -450,6 +453,25 @@ func _setup_vr(real: bool) -> void:
 	_sight.visible = false
 	actors.add_child(_sight)
 	apply_vr_mode()
+
+
+## Le panneau des menus et du tableau de bord, affiché directement par le casque : il garde toute sa finesse
+## et suit la tête sans saccade, même quand le décor rame ou se dessine en moins fin.
+## Renvoie faux si le casque ne sait pas le faire (on garde alors le panneau dessiné dans le décor).
+func _panneau_net(vp: SubViewport, ou: Transform3D, taille: Vector2) -> bool:
+	var c := OpenXRCompositionLayerQuad.new()
+	if not c.is_natively_supported():
+		c.free()
+		return false
+	c.quad_size = taille
+	c.alpha_blend = true
+	c.sort_order = 1
+	c.transform = ou
+	c.layer_viewport = vp
+	_xr_origin.add_child(c)
+	# Le casque mélange les transparences plus clair : fond du menu un peu plus opaque.
+	(hud._menu.get_theme_stylebox("panel") as StyleBoxFlat).bg_color.a = 0.95
+	return true
 
 
 ## Position de la tête selon le mode VR, appelée à chaque image.
@@ -516,11 +538,12 @@ func apply_graphics() -> void:
 	var scale: Array = [0.85, 1.0, 1.2, 1.3] if xr_active else [0.8, 1.0, 1.0, 1.5]
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = scale[q]
+	_menu_net = false
 	# En VR (HAUT et EXTRA), la définition s'ajuste toute seule pour rester à la fréquence du casque.
 	gfx_max_scale = scale[q]
 	gfx_min_scale = 0.8 if q >= 2 else scale[q]
 	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
-	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED if q == 3 else Viewport.SCREEN_SPACE_AA_FXAA
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED if q == 3 or (xr_active and q > 0) else Viewport.SCREEN_SPACE_AA_FXAA
 	vp.mesh_lod_threshold = [2.0, 1.0, 0.5, 0.0][q]
 	env.apply_quality(q, xr_active)
 
@@ -532,6 +555,30 @@ var gpu_ms := 0.0
 var _gfx_clock := 0.0
 var _gfx_frames := 0
 var _gfx_slow := 0
+
+
+## Dans le casque, un menu ouvert s'affiche toujours en pleine définition : baissée pendant la partie
+## (ou pendant les chargements), elle rendait le texte trouble. La partie retrouve ensuite la sienne.
+var _menu_net := false
+var _menu_baisses := 0
+var _def_partie := 1.0
+
+
+func _nettete_menu() -> void:
+	var ouvert: bool = menus.current != ""
+	if not xr_active or ouvert == _menu_net:
+		return
+	_menu_net = ouvert
+	_menu_baisses = 0
+	_gfx_clock = 0.0
+	_gfx_frames = 0
+	_gfx_slow = 0
+	var vp := get_viewport()
+	if ouvert:
+		_def_partie = vp.scaling_3d_scale
+		vp.scaling_3d_scale = maxf(gfx_max_scale, 1.0)
+	else:
+		vp.scaling_3d_scale = _def_partie
 
 
 ## Définition automatique (VR, HAUT et EXTRA) : baisse si la carte graphique n'a plus le temps,
@@ -554,9 +601,18 @@ func _update_dynamic_res(delta: float) -> void:
 	_gfx_clock = 0.0
 	_gfx_frames = 0
 	_gfx_slow = 0
+	var s := vp.scaling_3d_scale
+	if _menu_net:
+		# Menu ouvert : jamais sous 1 (texte net), et on ne remonte plus après trois baisses.
+		if slow > 0.3 and s > 1.0:
+			s -= 0.1
+			_menu_baisses += 1
+		elif slow < 0.02 and _menu_baisses < 3:
+			s += 0.05
+		vp.scaling_3d_scale = clampf(s, 1.0, maxf(gfx_max_scale, 1.0))
+		return
 	if gfx_min_scale >= gfx_max_scale or not xr_active:
 		return
-	var s := vp.scaling_3d_scale
 	if slow > 0.3 or gpu_ms > budget * 0.85:
 		s -= 0.1 if slow > 0.3 else 0.05
 	elif gpu_ms > 0.0 and gpu_ms < budget * 0.55 and slow < 0.02:
@@ -1835,6 +1891,7 @@ func _xr_roll_pressed() -> bool:
 
 # ------------------------------------------------------------------ boucle
 func _process(delta: float) -> void:
+	_nettete_menu()
 	if get_tree().paused:
 		return
 	env.playing = state == "play"
