@@ -575,6 +575,8 @@ func apply_vr_mode() -> void:
 func recenter() -> void:
 	_hand_rest_set = false
 	if xr_active and not vr_sim:
+		# Sans cet effacement, Godot 4.8 ajoute le nouveau recentrage à l'ancien et le menu part de travers.
+		XRServer.clear_reference_frame()
 		XRServer.center_on_hmd(XRServer.RESET_BUT_KEEP_TILT, true)
 
 
@@ -863,6 +865,9 @@ func _watch_xr_session() -> void:
 	for sig in watch:
 		if xr.has_signal(sig):
 			xr.connect(sig, _on_xr_event.bind(sig, watch[sig]))
+	var recentrage := preload("res://scripts/recentrage.gd").new()
+	add_child(recentrage)
+	recentrage.suivre(xr, recenter)
 
 
 func _on_xr_event(sig: String, text: String) -> void:

@@ -55,6 +55,7 @@ environment/defaults/default_clear_color=Color(0, 0, 0, 1)
 [xr]
 
 openxr/startup_alert=false
+openxr/reference_space=2
 openxr/enabled.quest=true
 openxr/enabled.windows=true
 shaders/enabled=true
